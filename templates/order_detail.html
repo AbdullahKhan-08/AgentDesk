@@ -377,11 +377,15 @@
   function hideTyping(){
   document.getElementById("typing-indicator")?.remove();
   }
+  function scrollToBottom(){
+  const messages = document.getElementById("chat-messages");
+  messages.scrollTop = messages.scrollHeight;
+  }
   function showChat(){
     document.getElementById("help-card").style.display = "none";
-
     const chatBox = document.getElementById("chat-box");
-    chatBox.classList.add("visible")
+    chatBox.classList.add("visible");
+    requestAnimationFrame(scrollToBottom);
     document.getElementById("chat-input").focus();
   }
 
@@ -394,6 +398,8 @@
     div.style.fontSize = "13px";
     div.style.maxWidth = "85%";
     div.innerText = text;
+    messages.appendChild(div);
+    scrollToBottom();
 
     messages.appendChild(div);
     messages.scrollTop = messages.scrollHeight;
