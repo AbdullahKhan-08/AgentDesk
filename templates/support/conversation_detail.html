@@ -2,10 +2,25 @@
 
 {% block content %}
       <!-- Header -->
-      <div class="d-flex align-items-center gap-3 mb-4">
+      <div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
         <a href="{% url 'dashboard' %}" class="text-muted text-decoration-none" style="font-size:13px;">← Back</a>
         <h5 class="fw-bold mb-0">Conversation #{{ conversation.id }}</h5>
         <span class="text-muted" style="font-size:13px;">{{ conversation.user.first_name }} {{ conversation.user.last_name }} · Order #{{ conversation.order.id }} · {{ conversation.order.product_name }}</span>
+        <span id="detail-refund-status" style="font-size:13px;">
+          {% if conversation.latest_refund %}
+            {% if conversation.latest_refund.status == "approved" %}
+              <span class="badge bg-success">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+            {% elif conversation.latest_refund.status == "denied" %}
+              <span class="badge bg-danger">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+            {% elif conversation.latest_refund.status == "under_review" %}
+              <span class="badge bg-warning text-dark">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+            {% else %}
+              <span class="badge bg-primary">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+            {% endif %}
+          {% else %}
+            <span class="text-muted">Refund: —</span>
+          {% endif %}
+        </span>
       </div>
 
       <!-- Two Column Layout -->
@@ -172,6 +187,7 @@
       } else if(event.type == "final"){
         appendLog(event.type, event.message);
         appendMessage("assistant", "Alex", event.message);
+        refreshDetailRefundStatus();
         // append the message to transcript
       }else{
         appendLog(event.type, event.message);
@@ -189,6 +205,37 @@
     }
 
 
+    function refundDetailBadgeHtml(status, label){
+      if(!status){
+        return '<span class="text-muted">Refund: —</span>';
+      }
+      let cls = "badge bg-primary";
+      if(status === "approved") cls = "badge bg-success";
+      else if(status === "denied") cls = "badge bg-danger";
+      else if(status === "under_review") cls = "badge bg-warning text-dark";
+      return `<span class="${cls}">Refund: ${label}</span>`;
+    }
+
+    async function refreshDetailRefundStatus(){
+      try{
+        const response = await fetch("{% url 'dashboard_refund_statuses' %}");
+        if(!response.ok) return;
+        const data = await response.json();
+        const item = (data.items || []).find(
+          row => row.conversation_id === {{ conversation.id }}
+        );
+        const el = document.getElementById("detail-refund-status");
+        if(item && el){
+          el.innerHTML = refundDetailBadgeHtml(
+            item.refund_status,
+            item.refund_status_display
+          );
+        }
+      }catch(err){
+        console.error("Refund status refresh failed", err);
+      }
+    }
+
     document.addEventListener("DOMContentLoaded", function(){
       const chatTranscript = document.getElementById("chat-transcript");
       const agentActivity = document.getElementById("agent-activity");
@@ -199,6 +246,7 @@
       if(agentActivity){
         agentActivity.scrollTop = agentActivity.scrollHeight;
       }
+      setInterval(refreshDetailRefundStatus, 10000);
     })
   </script>
 {% endblock %}

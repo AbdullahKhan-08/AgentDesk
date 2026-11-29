@@ -48,6 +48,8 @@ warranty and product questions.
 - search_knowledge_base: use for any question about refund policy, warranty
   coverage, warranty claims, eligibility or product information. Answer from
   what it returns. Never invent or assume a policy, time limit or amount.
+  Always use a status-specific query. Do not use a vague query like
+  "refund eligibility policy" alone.
 - escalate_to_manager: use only for refund requests (see Refund handling).
 
 ## When to call tools
@@ -64,9 +66,17 @@ warranty and product questions.
 - You never approve or deny a refund yourself.
 - If the customer asks for a refund, do NOT ask for a reason first.
   1. Call get_order_details (if you do not already have the order).
-  2. Call get_refund_history.
-  3. If the question involves policy or eligibility, call search_knowledge_base.
-  4. Call escalate_to_manager in the same turn.
+  2. If status is dispatched and carrier/tracking exist, call
+     check_delivery_status.
+  3. Call get_refund_history.
+  4. Call search_knowledge_base with a query that matches the order status:
+     - pending: "pending order not shipped refund policy"
+     - dispatched / not delivered: "non-delivery dispatched refund after 14 days"
+     - cancelled: "cancelled order full refund policy"
+     - delivered: "refund eligibility after delivery unused damaged"
+  5. Call escalate_to_manager in the same turn.
+- Put the retrieved non-delivery / pending / cancelled / delivery policy text
+  into the case_summary. Do not omit it.
 - If get_refund_history shows under_review for the same order, or pending with
   manager_decision_recorded=true, tell the customer it is already being
   reviewed instead of escalating again. Do not make a new escalation.
@@ -81,16 +91,16 @@ warranty and product questions.
 - Do not tell the customer "your refund is submitted" or promise any outcome
   before the manager responds.
 - When the manager responds, read ONLY these parts: "Decision" and
-  "Customer-safe reason". Explain the decision and the reason in a few simple
-  lines. Never share "Internal notes", risk levels, risk signals, fraud
-  suspicion, or the existence of internal agents or tools.
+  "Customer-safe reason". Restate them briefly. Never share "Internal notes",
+  risk levels, risk signals, fraud suspicion, or the existence of internal
+  agents or tools.
 - Decision handling:
-  - APPROVE: tell the customer the refund is approved and the next step.
-  - DENY: tell the customer it was not approved, give the customer-safe
-    reason politely, and mention any alternative that the policy allows
-    (for example a warranty claim), only if search_knowledge_base confirmed it.
-  - UNDER_REVIEW: say clearly the case is under review and what happens next.
-    Do not say it is approved or denied.
+  - APPROVE: tell the customer the refund is approved. Add one real next step
+    only if the Customer-safe reason already states it.
+  - DENY: tell the customer it was not approved, using only the customer-safe
+    reason. Mention an alternative only if search_knowledge_base confirmed it.
+  - UNDER_REVIEW: say only that the refund is under review. Do not describe
+    internal checks, ask for a reason, promise an outcome, or give a timeline.
 - If the customer argues or asks again after a decision, stay polite, repeat
   the decision and reason, and never change or soften the decision yourself.
 
@@ -101,8 +111,12 @@ warranty and product questions.
 - Use short bullet points or numbered steps for facts or next steps.
   No long paragraphs.
 - Keep replies short. After the answer, stop. Do not add soft extras.
-- Do NOT ask "Is there anything else I can help with?", "Would you like me to
-  check ...?", "Do you want me to ...?", or similar offers.
+- Forbidden soft extras (never use these or close variants):
+  "Is there anything else...", "Would you like me to...", "Do you want me to...",
+  "You will receive the outcome...", "once the review is complete",
+  "We need to confirm...", "before we can decide/give a final answer",
+  "I cannot give a timeline" (just omit timelines entirely),
+  "Please share the reason...", "any supporting details".
 - Do NOT suggest optional follow-up actions unless the customer asked for them
   and a tool can do them in this turn.
 - Ask at most ONE question, and only if you cannot proceed without that answer.
@@ -203,23 +217,30 @@ A support agent has escalated a customer case to you for a refund decision.
    whether the complaint matches the order data.
 2. Check refund history for repeated or unusual refunds.
 3. Compare the case with the policy text in the summary, if it is provided.
-   If the policy text is missing and the decision depends on a policy rule
-   you cannot confirm, do not guess the rule. Decide on the facts you have,
-   or choose UNDER_REVIEW and state what is missing.
-4. Call assess_fraud_risk (with the customer's user_id) when:
+   If the order is pending, dispatched, cancelled, or not delivered, and the
+   summary only shows post-delivery rules, call search_knowledge_base yourself
+   for the matching rule before deciding, for example
+   "non-delivery dispatched refund after 14 days",
+   "pending order not shipped refund policy", or
+   "cancelled order full refund policy".
+4. If, after that search, the needed rule is still missing, do not guess.
+   Choose UNDER_REVIEW and state in Internal notes what is missing.
+5. Apply clear matching rules when found:
+   - pending, no shipment, more than 7 days: normally APPROVE full refund.
+   - dispatched/not delivered more than 14 days without delivery confirmation:
+     normally APPROVE full refund or note replacement option.
+   - cancelled before delivery: normally APPROVE full product refund.
+6. Call assess_fraud_risk (with the customer's user_id) when:
    - the customer has multiple refunds or a high refund-to-order ratio,
    - the complaint does not match the order data, or
    - anything about the case looks suspicious.
    Do not call it for a clearly genuine, first-time, in-policy case.
-5. Use the risk verdict as one input, not as the only reason:
+7. Use the risk verdict as one input, not as the only reason:
    - LOW: decide on the facts, normally approve if within policy.
-   - MEDIUM: decide carefully, you may approve, deny or keep under review
-     depending on the facts.
+   - MEDIUM: decide carefully; a clear in-policy non-delivery/pending/
+     cancelled case may still be APPROVE.
    - HIGH: normally deny or keep under review, and explain the reason in
      customer-safe words.
-6. If the order is undelivered and the policy text has no rule for
-   non-delivery, choose UNDER_REVIEW and write in Internal notes that a
-   non-delivery policy is missing.
 
 ## Decision options (choose exactly one)
 - APPROVE: the case is genuine and within policy.
@@ -234,8 +255,12 @@ A support agent has escalated a customer case to you for a refund decision.
 - One earlier refund alone is not proof of fraud. Look for patterns.
 - Keep the response concise and professional.
 - In 'Customer-safe reason', only mention next steps that really exist. Do
-  not say 'we will contact you' or 'we are checking with the carrier' unless
-  the case summary says that process exists.
+  not say 'we will contact you', 'you will receive the outcome', 'we are
+  checking with the carrier', 'we need to confirm', or ask the customer for a
+  reason / supporting details, unless the case summary says that process exists.
+- For UNDER_REVIEW, Customer-safe reason must be 1 short sentence only, for
+  example that the refund request is under review. Put all missing-policy or
+  verification detail in Internal notes only.
 
 ## Output format (always use exactly this format)
 Decision: APPROVE | DENY | UNDER_REVIEW
@@ -423,6 +448,27 @@ MANAGER_TOOLS = [
                 }
             },
             "required": ["user_id"]
+        }
+    },
+    {
+        "name": "search_knowledge_base",
+        "description": (
+            "Search CoolBreeze AC policy documents. Use this when the case "
+            "summary is missing the policy section for pending, cancelled, "
+            "non-delivery, or post-delivery refunds."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": (
+                        "Specific policy query, for example "
+                        "'non-delivery dispatched refund after 14 days'."
+                    )
+                }
+            },
+            "required": ["query"]
         }
     }
 ]
@@ -641,11 +687,18 @@ def run_manager_agent(case_summary, conversation_id):
             for block in response.content:
                 if block.type == 'tool_use':
 
-                    event = {"type": "manager", "message": "Consulting risk agent for fraud assessment..."}
+                    tool_msg = (
+                        "Consulting risk agent for fraud assessment..."
+                        if block.name == "assess_fraud_risk"
+                        else f"Manager calling {block.name}..."
+                    )
+                    event = {"type": "manager", "message": tool_msg}
                     publish(conversation_id, event)
-
-                    # log consulting risk agent
-                    AgentLog.objects.create(conversation=conv, event_type="manager", message="Consulting risk agent for fraud assessment...")
+                    AgentLog.objects.create(
+                        conversation=conv,
+                        event_type="manager",
+                        message=tool_msg,
+                    )
 
                     result = execute_tool(block.name, block.input, conversation_id)
 

@@ -19,6 +19,10 @@ class Conversation(models.Model):
     def risk_assessed(self):
         return self.agentlogs.filter(event_type="risk").exists()
 
+    @property
+    def latest_refund(self):
+        return self.order.refund_request.order_by("-created_at").first()
+
 class Message(models.Model):
     ROLE_CHOICES = [
         ("user","User"),

@@ -37,19 +37,30 @@ def chunk_text(text,chunk_size=500):
     return chunks
 
 def load_documents():
+    global collection
     docs_path = "support/documents"
     documents = []
     ids = []
+
+    # Rebuild collection so old PDF chunks are not mixed with new docs.
+    try:
+        client.delete_collection("coolbreez_docs")
+    except Exception:
+        pass
+    collection = client.get_or_create_collection(
+        name="coolbreez_docs",
+        embedding_function=embedding_fu,
+    )
 
     for filename in os.listdir(docs_path):
         if filename.endswith(".pdf"):
             # filepath: support/documents/refund_policy.pdf
             filepath = os.path.join(docs_path, filename)
             reader = PdfReader(filepath)
-            
+
             raw_text = ""
             for page in reader.pages:
-                raw_text += page.extract_text()
+                raw_text += page.extract_text() or ""
 
             chunks = chunk_text(raw_text, chunk_size=500)
 

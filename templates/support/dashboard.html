@@ -13,14 +13,15 @@
                 <th>Product</th>
                 <th>Manager Involved</th>
                 <th>Risk Assessed</th>
-                <th>Status</th>
+                <th>Refund Status</th>
+                <th>Order Status</th>
                 <th>Date</th>
                 <th></th>
               </tr>
             </thead>
             <tbody style="font-size:13px;" class="align-middle">
-            {% for conv in conversations %} 
-            <tr>
+            {% for conv in conversations %}
+            <tr data-conversation-id="{{ conv.id }}">
                 <td class="px-4">{{ conv.user.first_name }} {{ conv.user.last_name }}</td>
                 <td>Order #{{ conv.order.id }}</td>
                 <td>{{ conv.order.product_name }}</td>
@@ -38,6 +39,21 @@
                     <span class="badge bg-danger">No</span>
                     {% endif %}
                 </td>
+                <td class="refund-status-cell">
+                    {% if conv.latest_refund %}
+                      {% if conv.latest_refund.status == "approved" %}
+                        <span class="badge bg-success">{{ conv.latest_refund.get_status_display }}</span>
+                      {% elif conv.latest_refund.status == "denied" %}
+                        <span class="badge bg-danger">{{ conv.latest_refund.get_status_display }}</span>
+                      {% elif conv.latest_refund.status == "under_review" %}
+                        <span class="badge bg-warning text-dark">{{ conv.latest_refund.get_status_display }}</span>
+                      {% else %}
+                        <span class="badge bg-primary">{{ conv.latest_refund.get_status_display }}</span>
+                      {% endif %}
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
                 <td>
                     {% if conv.order.status == 'pending' %}
                         <span class="badge bg-primary">Pending</span>
@@ -53,10 +69,49 @@
                 <td><a href="{% url 'conversation_detail' conv.id %}" class="btn btn-sm btn-outline-secondary">View</a></td>
             </tr>
             {% endfor %}
-              
+
             </tbody>
           </table>
         </div>
       </div>
 {% endblock %}
-    
+
+{% block extra_js %}
+<script>
+  function refundBadgeHtml(status, label){
+    if(!status){
+      return '<span class="text-muted">—</span>';
+    }
+    let cls = "badge bg-primary";
+    if(status === "approved") cls = "badge bg-success";
+    else if(status === "denied") cls = "badge bg-danger";
+    else if(status === "under_review") cls = "badge bg-warning text-dark";
+    return `<span class="${cls}">${label}</span>`;
+  }
+
+  async function refreshRefundStatuses(){
+    try{
+      const response = await fetch("{% url 'dashboard_refund_statuses' %}");
+      if(!response.ok) return;
+      const data = await response.json();
+      (data.items || []).forEach(item => {
+        const row = document.querySelector(
+          `tr[data-conversation-id="${item.conversation_id}"]`
+        );
+        if(!row) return;
+        const cell = row.querySelector(".refund-status-cell");
+        if(cell){
+          cell.innerHTML = refundBadgeHtml(
+            item.refund_status,
+            item.refund_status_display
+          );
+        }
+      });
+    }catch(err){
+      console.error("Refund status poll failed", err);
+    }
+  }
+
+  setInterval(refreshRefundStatuses, 10000);
+</script>
+{% endblock %}

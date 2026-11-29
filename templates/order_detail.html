@@ -303,20 +303,19 @@
 
       </div>
 
-      {% if refunds %}
-      <div class="detail-card">
+      <div class="detail-card" id="refund-history-card"{% if not refunds %} style="display:none;"{% endif %}>
         <h6>Refund History</h6>
-        {% for refund in refunds %}
-        <div class="refund-item">
-          <span class="refund-reason">{{ refund.reason }}</span>
-          <span class="badge-{{ refund.status }}">
-            {% comment %} it is an built in django model method which automatically created the fields which use choices {% endcomment %}
-            {{ refund.get_status_display }} 
-          </span>
+        <div id="refund-history-list">
+          {% for refund in refunds %}
+          <div class="refund-item">
+            <span class="refund-reason">{{ refund.reason }}</span>
+            <span class="badge-{{ refund.status }}">
+              {{ refund.get_status_display }}
+            </span>
+          </div>
+          {% endfor %}
         </div>
-        {% endfor %}
       </div>
-      {% endif %}
 
     </div>
 
@@ -450,6 +449,37 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
+  function renderRefundHistory(refunds){
+    const card = document.getElementById("refund-history-card");
+    const list = document.getElementById("refund-history-list");
+    if(!card || !list) return;
+
+    if(!refunds || refunds.length === 0){
+      card.style.display = "none";
+      list.innerHTML = "";
+      return;
+    }
+
+    card.style.display = "";
+    list.innerHTML = "";
+    refunds.forEach(refund => {
+      const row = document.createElement("div");
+      row.className = "refund-item";
+
+      const reason = document.createElement("span");
+      reason.className = "refund-reason";
+      reason.textContent = refund.reason;
+
+      const badge = document.createElement("span");
+      badge.className = "badge-" + refund.status;
+      badge.textContent = refund.status_display;
+
+      row.appendChild(reason);
+      row.appendChild(badge);
+      list.appendChild(row);
+    });
+  }
+
   async function sendMessage(){
   const input = document.getElementById("chat-input");
   const message = input.value.trim();
@@ -477,6 +507,9 @@
 
     const data = await response.json();
     appendMessage(data.reply, "agent");
+    if(data.refunds){
+      renderRefundHistory(data.refunds);
+    }
   }catch(error){
     console.error("Error: ", error);
     appendMessage("Sorry, something went wrong", "agent");
