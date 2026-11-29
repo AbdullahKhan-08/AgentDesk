@@ -21,6 +21,9 @@ db.sqlite3-journal
 /media/
 /staticfiles/
 
+# Local vector store (rebuild with load_documents)
+chroma_db/
+
 # Test and coverage output
 .pytest_cache/
 .coverage

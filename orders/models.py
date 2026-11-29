@@ -45,17 +45,21 @@ class RefundRequest(models.Model):
     #  it will return as html status option
     #  the 1st one goes to value attribute the second one goes inside the label
     STATUS_CHOICES = [
-            ("pending","Pending"),
-            ("approved","Approved"),
-            ("denied","Denied"),
+            ("pending", "Pending"),
+            ("under_review", "Under Review"),
+            ("approved", "Approved"),
+            ("denied", "Denied"),
         ]
-    order = models.ForeignKey(Order,on_delete=models.CASCADE,related_name="refund_request")
-    user = models.ForeignKey(User,on_delete=models.CASCADE,related_name="refund_requests")
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="refund_request")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="refund_requests")
     reason = models.TextField()
     # Html templates use this status to display status. get_status_display(), takes label, if name is order_display then the function will be get_order_status_dispaly().
-    status = models.CharField(max_length=20,choices=STATUS_CHOICES,default='pending') 
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    customer_safe_reason = models.TextField(blank=True)
+    internal_notes = models.TextField(blank=True)
     created_at = models.DateTimeField()
-    
+    decided_at = models.DateTimeField(null=True, blank=True)
+
     def __str__(self):
         # "#" is working as a number means "Order Number"
         return f"Refund for Order #{self.order.id} - {self.status}"

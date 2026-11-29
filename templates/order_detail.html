@@ -161,6 +161,15 @@
       font-weight: 500;
     }
 
+    .badge-under_review {
+      background: #fff3cd;
+      color: #856404;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
     .help-card {
       background: #fff;
       border-radius: 12px;
@@ -364,6 +373,37 @@
 
 <script>
 
+  // Minimal safe markdown: **bold**, bullet lists, numbered lists, line breaks
+  function renderMarkdown(text){
+    const esc = String(text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const inline = s => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    const lines = esc.split(/\r?\n/);
+    let html = "", list = null;
+    const closeList = () => { if(list){ html += `</${list}>`; list = null; } };
+    for(const line of lines){
+      const ul = line.match(/^\s*[-*]\s+(.*)/);
+      const ol = line.match(/^\s*\d+\.\s+(.*)/);
+      if(ul || ol){
+        const tag = ul ? "ul" : "ol";
+        if(list !== tag){ closeList(); html += `<${tag} class="mb-1 ps-3">`; list = tag; }
+        html += `<li>${inline((ul || ol)[1])}</li>`;
+      }else if(line.trim() === ""){
+        closeList();
+      }else{
+        closeList();
+        html += `<div class="mb-1">${inline(line)}</div>`;
+      }
+    }
+    closeList();
+    return html;
+  }
+
+  // render markdown for previously saved agent messages on page load
+  document.querySelectorAll("#chat-messages .agent-message").forEach(el => {
+    el.innerHTML = renderMarkdown(el.textContent.trim());
+  });
+
   function showTyping(){
     const messages = document.getElementById("chat-messages");
     messages.insertAdjacentHTML("beforeend", `
@@ -397,7 +437,12 @@
     div.classList.add("p-2", "px-3");
     div.style.fontSize = "13px";
     div.style.maxWidth = "85%";
-    div.innerText = text;
+    // div.innerText = text;
+    if(type === "customer"){
+      div.innerText = text;
+    }else{
+      div.innerHTML = renderMarkdown(text);
+    }
     messages.appendChild(div);
     scrollToBottom();
 
