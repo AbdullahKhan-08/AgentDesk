@@ -1,11 +1,16 @@
 {% extends "support/dashboard_base.html" %}
+{% load tz %}
+{% load safe_markdown %}
 
 {% block content %}
       <!-- Header -->
       <div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
         <a href="{% url 'dashboard' %}" class="text-muted text-decoration-none" style="font-size:13px;">← Back</a>
         <h5 class="fw-bold mb-0">Conversation #{{ conversation.id }}</h5>
-        <span class="text-muted" style="font-size:13px;">{{ conversation.user.first_name }} {{ conversation.user.last_name }} · Order {{ conversation.order.order_number }} · {{ conversation.order.product_name }}</span>
+        <span class="text-muted" style="font-size:13px;">{% firstof customer_display_name conversation.user.username %} · Order {{ conversation.order.order_number }} · {{ conversation.order.product_name }}</span>
+        {% if conversation.needs_attention %}
+          <span class="badge bg-warning text-dark">Needs attention</span>
+        {% endif %}
         <span id="detail-refund-status" style="font-size:13px;">
           {% if conversation.latest_refund %}
             {% if conversation.latest_refund.status == "approved" %}
@@ -18,7 +23,7 @@
               <span class="badge bg-primary">Refund: {{ conversation.latest_refund.get_status_display }}</span>
             {% endif %}
           {% else %}
-            <span class="text-muted">Refund: —</span>
+            <span class="text-muted">Refund: -</span>
           {% endif %}
         </span>
       </div>
@@ -36,9 +41,9 @@
 
               {% for msg in messages %}
               {% if msg.role == "user" %}
-                <!-- Customer message -->
+                <!-- Customer message: plain escaped text only -->
               <div>
-                <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">{{ conversation.user.first_name }}</div>
+                <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">{{ customer_display_name }}</div>
                 <div class="bg-light rounded p-2 px-3" style="font-size:13px;max-width:85%;">
                   {{ msg.content }}
                 </div>
@@ -47,9 +52,9 @@
               <!-- Agent message -->
               <div class="text-end">
                 <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">Alex (AI Agent)</div>
-                <div class="rounded p-2 px-3 d-inline-block text-start" 
+                <div class="rounded p-2 px-3 d-inline-block text-start agent-message"
                      style="font-size:13px;max-width:85%;background:#ede9fe;color:#3C3489;">
-                  {{ msg.content }}
+                  {{ msg.content|safe_markdown }}
                 </div>
               </div>
               {% endif %}
@@ -84,12 +89,14 @@
                   <span class="badge bg-warning text-dark mb-1" style="font-size:10px;">manager</span>
                 {% elif log.event_type == "risk" %}
                     <span class="badge bg-danger mb-1" style="font-size:10px;">risk</span>
+                {% elif log.event_type == "human_handoff" %}
+                    <span class="badge bg-warning text-dark mb-1" style="font-size:10px;">Human Handoff</span>
                 {% else %}
-                    <span class="badge bg-success mb-1" style="font-size:10px;">final</span>
+                    <span class="badge bg-success mb-1" style="font-size:10px;">{{ log.event_type }}</span>
                 {% endif %}
-                  <span class="text-muted" style="font-size:11px;">{{ log.created_at | date:"h:i A" }}</span>
+                  <span class="text-muted" style="font-size:11px;">{{ log.created_at|timezone:"Asia/Karachi"|date:"h:i A" }}</span>
                 </div>
-                <p class="mb-0 text-muted" style="font-size:12px;">{{ log.message }}</p>
+                <div class="mb-0 text-muted agent-log-message" style="font-size:12px;">{{ log.message|safe_markdown }}</div>
               </div>
 
               {% endfor %}
@@ -103,25 +110,69 @@
 
   <script>
 
+    // Escape HTML first, then only **bold**, "- " bullets, and line breaks.
+    function renderSafeMarkdown(text){
+      const esc = String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+      const bold = s => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      const lines = esc.split(/\r?\n/);
+      let html = "";
+      let inList = false;
+      const closeList = () => {
+        if(inList){ html += "</ul>"; inList = false; }
+      };
+      for(const line of lines){
+        const bullet = line.match(/^-\s+(.*)/);
+        if(bullet){
+          if(!inList){
+            html += '<ul class="mb-1 ps-3">';
+            inList = true;
+          }
+          html += `<li>${bold(bullet[1])}</li>`;
+          continue;
+        }
+        closeList();
+        if(line === ""){
+          html += "<br>";
+        }else{
+          html += `<div class="mb-1">${bold(line)}</div>`;
+        }
+      }
+      closeList();
+      return html;
+    }
+
+    function escapeText(text){
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function appendMessage(role, name, message){
       const chatTranscript = document.getElementById("chat-transcript");
+      const safeName = escapeText(name);
 
       if(role == "user"){
         chatTranscript.insertAdjacentHTML("beforeend", `
           <div>
-              <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">${name}</div>
+              <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">${safeName}</div>
               <div class="bg-light rounded p-2 px-3" style="font-size:13px;max-width:85%;">
-              ${message}
+              ${escapeText(message)}
               </div>
           </div>
         `);
       } else{
         chatTranscript.insertAdjacentHTML("beforeend", `
           <div class="text-end">
-              <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">${name} (AI Agent)</div>
-              <div class="rounded p-2 px-3 d-inline-block text-start" 
+              <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">${safeName} (AI Agent)</div>
+              <div class="rounded p-2 px-3 d-inline-block text-start agent-message"
                     style="font-size:13px;max-width:85%;background:#ede9fe;color:#3C3489;">
-                    ${message}
+                    ${renderSafeMarkdown(message)}
               </div>
           </div>
         `);
@@ -131,7 +182,8 @@
     }
 
     function showSpinner(){
-      document.getElementById("agent-activity").insertAdjacentHTML("beforeend", 
+      const agentActivity = document.getElementById("agent-activity");
+      agentActivity.insertAdjacentHTML("beforeend",
         `<div class="spinner-border spinner-border-sm" id="agent-spinner" role="status"></div>`
       );
       agentActivity.scrollTop = agentActivity.scrollHeight;
@@ -143,33 +195,39 @@
 
     function appendLog(type, message){
       const agentActivity = document.getElementById("agent-activity");
-      const time = new Date().toLocaleTimeString([],  {hour: '2-digit', minute: '2-digit', hour12: true});
 
       const badgeColors = {
         "tool_call": "bg-primary",
         "tool_result": "bg-secondary",
         "manager": "bg-warning text-dark",
         "risk": "bg-danger",
+        "human_handoff": "bg-warning text-dark",
         "final": "bg-success"
       }
 
-      const badgeColor = badgeColors[type] || bg-secondary; // badgeColors["manager"]
+      const badgeColor = badgeColors[type] || "bg-secondary";
+      const badgeLabel = type === "human_handoff" ? "Human Handoff" : type;
+      const karachiTime = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Asia/Karachi"
+      });
 
       agentActivity.insertAdjacentHTML("beforeend", `
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="badge ${badgeColor}" style="font-size:10px;">${type}</span>
-              <span class="text-muted" style="font-size:11px;">${time}</span>
+              <span class="badge ${badgeColor}" style="font-size:10px;">${badgeLabel}</span>
+              <span class="text-muted" style="font-size:11px;">${karachiTime}</span>
             </div>
-            <p class="mb-0 text-muted" style="font-size:12px;">${message}</p>
+            <div class="mb-0 text-muted agent-log-message" style="font-size:12px;">${renderSafeMarkdown(message)}</div>
         </div>
       `);
 
       agentActivity.scrollTop = agentActivity.scrollHeight;
     }
 
-    const conversationId = {{ conversation.id }};
-    const source = new EventSource(`/support/dashboard/stream/${conversationId}/`); // establishing SSE connection
+    const source = new EventSource("{% url 'conversation_stream' conversation.id %}");
 
     source.onmessage = (e) => {
       const event = JSON.parse(e.data);
@@ -180,34 +238,32 @@
       }
 
       hideSpinner();
-      
+
       if(event.type == "user_message"){
         appendMessage("user", event.name, event.message);
-        // append the message to chat transcript
       } else if(event.type == "final"){
         appendLog(event.type, event.message);
         appendMessage("assistant", "Alex", event.message);
         refreshDetailRefundStatus();
-        // append the message to transcript
-      }else{
+      } else {
         appendLog(event.type, event.message);
       }
-      
 
       if(event.type !== "final"){
         showSpinner();
-      };
-
-      source.onerror = () => {
-        console.log("SSE connection closed.");
-        source.close();
       }
-    }
+    };
+
+    // EventSource reconnects by itself after a drop.
+    // SSE works in one server process only.
+    source.onerror = () => {
+      console.log("SSE connection dropped; browser will reconnect.");
+    };
 
 
     function refundDetailBadgeHtml(status, label){
       if(!status){
-        return '<span class="text-muted">Refund: —</span>';
+        return '<span class="text-muted">Refund: -</span>';
       }
       let cls = "badge bg-primary";
       if(status === "approved") cls = "badge bg-success";

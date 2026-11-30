@@ -1,3 +1,4 @@
+{% load safe_markdown %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -243,7 +244,7 @@
 <nav class="navbar d-flex align-items-center justify-content-between">
   <span class="navbar-brand">❄️ CoolBreeze AC</span>
   <div class="d-flex align-items-center">
-    <span class="navbar-text">Hi, {{ request.user.first_name }}</span>
+    <span class="navbar-text">Hi, {% firstof request.user.first_name request.user.username %}</span>
     <form method="POST" action="{% url 'logout' %}" style="display:inline;">
       {% csrf_token %}
       <button type="submit" class="logout-btn">Logout</button>
@@ -338,8 +339,7 @@
 
          <!-- Chat area -->
           <div id="chat-messages" class="chat-messages p-3 d-flex flex-column gap-2">
-            {% if conversation %}
-            <!-- print the previous messages -->
+            {% if previous_messages %}
              {% for msg in previous_messages %}
               {% if msg.role == 'user' %}
                 <div class="customer-message p-2 px-3" style="font-size: 13px;max-width: 85%;">
@@ -347,13 +347,13 @@
                 </div>
               {% else %}
                 <div class="agent-message p-2 px-3" style="font-size: 13px;max-width: 85%;">
-                  {{ msg.content }}
+                  {{ msg.content|safe_markdown }}
                 </div>
               {% endif %}
              {% endfor %}
             {% else %}
             <div class="agent-message p-2 px-3" style="font-size: 13px; max-width: 85%;">
-              Hi {{ request.user.first_name }}, I'm Alex. How can I help you with Order {{ order.order_number }} today?
+              Hi {% firstof request.user.first_name request.user.username %}, I'm Alex. How can I help you with Order {{ order.order_number }} today?
             </div>
             {% endif %}
           </div>
@@ -372,36 +372,40 @@
 
 <script>
 
-  // Minimal safe markdown: **bold**, bullet lists, numbered lists, line breaks
-  function renderMarkdown(text){
+  // Escape HTML first, then only **bold**, "- " bullets, and line breaks.
+  function renderSafeMarkdown(text){
     const esc = String(text)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const inline = s => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+    const bold = s => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
     const lines = esc.split(/\r?\n/);
-    let html = "", list = null;
-    const closeList = () => { if(list){ html += `</${list}>`; list = null; } };
+    let html = "";
+    let inList = false;
+    const closeList = () => {
+      if(inList){ html += "</ul>"; inList = false; }
+    };
     for(const line of lines){
-      const ul = line.match(/^\s*[-*]\s+(.*)/);
-      const ol = line.match(/^\s*\d+\.\s+(.*)/);
-      if(ul || ol){
-        const tag = ul ? "ul" : "ol";
-        if(list !== tag){ closeList(); html += `<${tag} class="mb-1 ps-3">`; list = tag; }
-        html += `<li>${inline((ul || ol)[1])}</li>`;
-      }else if(line.trim() === ""){
-        closeList();
+      const bullet = line.match(/^-\s+(.*)/);
+      if(bullet){
+        if(!inList){
+          html += '<ul class="mb-1 ps-3">';
+          inList = true;
+        }
+        html += `<li>${bold(bullet[1])}</li>`;
+        continue;
+      }
+      closeList();
+      if(line === ""){
+        html += "<br>";
       }else{
-        closeList();
-        html += `<div class="mb-1">${inline(line)}</div>`;
+        html += `<div class="mb-1">${bold(line)}</div>`;
       }
     }
     closeList();
     return html;
   }
-
-  // render markdown for previously saved agent messages on page load
-  document.querySelectorAll("#chat-messages .agent-message").forEach(el => {
-    el.innerHTML = renderMarkdown(el.textContent.trim());
-  });
 
   function showTyping(){
     const messages = document.getElementById("chat-messages");
@@ -440,7 +444,7 @@
     if(type === "customer"){
       div.innerText = text;
     }else{
-      div.innerHTML = renderMarkdown(text);
+      div.innerHTML = renderSafeMarkdown(text);
     }
     messages.appendChild(div);
     scrollToBottom();

@@ -3,12 +3,13 @@
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
 
 from accounts.models import Company, UserProfile
 from support.models import PolicyDocument
 from support.rag import get_company_collection, index_policy_document_text
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
 SAMPLE_TEXT = (
@@ -18,7 +19,7 @@ SAMPLE_TEXT = (
 )
 
 
-class PolicyDocumentDeleteCleanupTests(TestCase):
+class PolicyDocumentDeleteCleanupTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="Delete Cleanup Co")
         self.admin_user = User.objects.create_user(

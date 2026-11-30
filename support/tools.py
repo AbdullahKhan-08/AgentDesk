@@ -5,7 +5,19 @@ from django.utils import timezone
 
 from accounts.helpers import for_company
 from orders.models import Order, RefundRequest
+from .event_queue import publish
+from .models import AgentLog
 from .tracking_data import DELIVERY_DATA
+
+HANDOFF_REASON_MAX_LEN = 200
+HANDOFF_CONFIRMATION = (
+    "Human handoff recorded. Tell the customer the company team "
+    "will look at the case."
+)
+HANDOFF_ALREADY = (
+    "Human handoff is already recorded for this conversation. "
+    "Tell the customer the company team will look at the case."
+)
 
 
 def get_order_details(order_number, conversation):
@@ -87,6 +99,48 @@ def get_refund_history(conversation):
         }
     except Exception as exc:
         return f"Error retrieving refund history: {exc}"
+
+
+def request_human_handoff(reason, conversation):
+    """
+    Flag the conversation for human review.
+
+    Conversation, customer and company come from Conversation on the
+    server, never from the AI. Creates at most one Human Handoff
+    AgentLog unless existing handoff logs were cleared.
+    """
+    if conversation is None:
+        return "Tool error: conversation is required."
+
+    reason_text = " ".join(str(reason or "").split()).strip()
+    if not reason_text:
+        return "Tool error: reason is required."
+    if len(reason_text) > HANDOFF_REASON_MAX_LEN:
+        reason_text = reason_text[:HANDOFF_REASON_MAX_LEN].rstrip()
+
+    existing = AgentLog.objects.filter(
+        conversation=conversation,
+        event_type="human_handoff",
+    ).exists()
+    if existing:
+        return HANDOFF_ALREADY
+
+    message = f"Human Handoff: {reason_text}"
+    AgentLog.objects.create(
+        conversation=conversation,
+        event_type="human_handoff",
+        message=message,
+    )
+    publish(
+        conversation.pk,
+        {
+            "type": "human_handoff",
+            "message": message,
+            "conversation_id": conversation.pk,
+        },
+        company_id=conversation.company_id,
+    )
+    return HANDOFF_CONFIRMATION
 
 
 def check_delivery_status(tracking_number, carrier):

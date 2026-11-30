@@ -1,0 +1,86 @@
+{% extends "support/dashboard_base.html" %}
+
+{% block title %}Analytics - {{ company.name }}{% endblock %}
+
+{% block content %}
+  <h5 class="fw-bold mb-4">Analytics</h5>
+
+  {% if not stats.has_data %}
+  <div class="card">
+    <div class="card-body text-center text-muted py-5">
+      not enough data yet
+    </div>
+  </div>
+  {% else %}
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <h6 class="fw-semibold">Resolution rate</h6>
+          <p class="display-6 mb-2">
+            {% if stats.resolution_rate is not None %}{{ stats.resolution_rate }}%{% else %}-{% endif %}
+          </p>
+          <p class="text-muted small mb-0">
+            Share of conversations finished by Alex without Manager Agent
+            involvement and without a Human Handoff
+            ({{ stats.resolved_conversations }} of
+            {{ stats.total_conversations }} conversations).
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <h6 class="fw-semibold">Needs attention</h6>
+          <p class="display-6 mb-2">{{ stats.needs_attention_count }}</p>
+          <p class="text-muted small mb-0">
+            Conversations with a Human Handoff event.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <h6 class="fw-semibold">Average messages per conversation</h6>
+          <p class="display-6 mb-0">
+            {% if stats.avg_messages is not None %}{{ stats.avg_messages }}{% else %}-{% endif %}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <h6 class="fw-semibold mb-3">Refund outcomes</h6>
+          <ul class="list-unstyled mb-0" style="font-size:14px;">
+            <li class="mb-1">Pending: <strong>{{ stats.refund_pending }}</strong></li>
+            <li class="mb-1">Approved: <strong>{{ stats.refund_approved }}</strong></li>
+            <li>Denied: <strong>{{ stats.refund_denied }}</strong></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <h6 class="fw-semibold mb-3">Risk levels</h6>
+          <p class="text-muted small">Latest risk verdict per conversation that was assessed.</p>
+          <ul class="list-unstyled mb-0" style="font-size:14px;">
+            <li class="mb-1">Low: <strong>{{ stats.risk_low }}</strong></li>
+            <li class="mb-1">Medium: <strong>{{ stats.risk_medium }}</strong></li>
+            <li class="mb-1">High: <strong>{{ stats.risk_high }}</strong></li>
+            <li>Not rated: <strong>{{ stats.risk_unknown }}</strong></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% endif %}
+{% endblock %}

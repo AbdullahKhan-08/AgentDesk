@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
@@ -10,16 +11,32 @@ from support.pdf_utils import clean_extracted_text
 logger = logging.getLogger(__name__)
 
 
-def chroma_persist_path() -> str:
-    """Absolute Chroma path so runserver and management commands share one DB."""
-    return str(settings.BASE_DIR / "chroma_db")
-
-
-client = chromadb.PersistentClient(path=chroma_persist_path())
 embedding_fu = DefaultEmbeddingFunction()
 
 ALLOWED_DOC_TYPES = frozenset({"Refund", "Warranty", "Shipping", "FAQ"})
 TOP_K_RESULTS = 5
+
+# Lazy PersistentClient so tests can point CHROMA_PERSIST_DIR at a temp dir.
+_client = None
+
+
+def chroma_persist_path() -> str:
+    """Absolute Chroma path from CHROMA_PERSIST_DIR (default: BASE_DIR/chroma_db)."""
+    return str(Path(settings.CHROMA_PERSIST_DIR))
+
+
+def get_chroma_client():
+    """Return the cached PersistentClient for the current CHROMA_PERSIST_DIR."""
+    global _client
+    if _client is None:
+        _client = chromadb.PersistentClient(path=chroma_persist_path())
+    return _client
+
+
+def reset_chroma_client() -> None:
+    """Drop the cached client so the next call uses the current persist dir."""
+    global _client
+    _client = None
 
 
 def company_collection_name(company_id: int) -> str:
@@ -28,7 +45,7 @@ def company_collection_name(company_id: int) -> str:
 
 
 def get_company_collection(company_id: int):
-    return client.get_or_create_collection(
+    return get_chroma_client().get_or_create_collection(
         name=company_collection_name(company_id),
         embedding_function=embedding_fu,
         metadata={"hnsw:space": "cosine"},
@@ -165,7 +182,7 @@ def rebuild_company_kb(company_id: int) -> int:
 
     name = company_collection_name(company_id)
     try:
-        client.delete_collection(name)
+        get_chroma_client().delete_collection(name)
     except Exception:
         pass
 

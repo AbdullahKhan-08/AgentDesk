@@ -1,8 +1,13 @@
 {% extends "support/dashboard_base.html" %}
+{% load tz %}
 
 {% block content %}
-      <h5 class="fw-bold mb-4">Conversations</h5>
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="fw-bold mb-0">Conversations</h5>
+        <span class="text-muted small" id="sse-status">Live updates on</span>
+      </div>
 
+      {% if conversations %}
       <div class="card">
         <div class="table-responsive">
           <table class="table table-hover mb-0">
@@ -11,6 +16,7 @@
                 <th class="px-4">Customer</th>
                 <th>Order</th>
                 <th>Product</th>
+                <th>Attention</th>
                 <th>Manager Involved</th>
                 <th>Risk Assessed</th>
                 <th>Refund Status</th>
@@ -22,21 +28,30 @@
             <tbody style="font-size:13px;" class="align-middle">
             {% for conv in conversations %}
             <tr data-conversation-id="{{ conv.id }}">
-                <td class="px-4">{{ conv.user.first_name }} {{ conv.user.last_name }}</td>
+                <td class="px-4">
+                  {% firstof conv.user.get_full_name conv.user.first_name conv.user.username %}
+                </td>
                 <td>Order {{ conv.order.order_number }}</td>
                 <td>{{ conv.order.product_name }}</td>
+                <td class="attention-cell">
+                    {% if conv.needs_attention %}
+                    <span class="badge bg-warning text-dark">Needs attention</span>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                </td>
                 <td>
                     {% if conv.manager_involved %}
                     <span class="badge bg-success">Yes</span>
                     {% else %}
-                    <span class="badge bg-danger">No</span>
+                    <span class="badge bg-secondary">No</span>
                     {% endif %}
                 </td>
                 <td>
                     {% if conv.risk_assessed %}
                     <span class="badge bg-success">Yes</span>
                     {% else %}
-                    <span class="badge bg-danger">No</span>
+                    <span class="badge bg-secondary">No</span>
                     {% endif %}
                 </td>
                 <td class="refund-status-cell">
@@ -51,7 +66,7 @@
                         <span class="badge bg-primary">{{ conv.latest_refund.get_status_display }}</span>
                       {% endif %}
                     {% else %}
-                      <span class="text-muted">—</span>
+                      <span class="text-muted">-</span>
                     {% endif %}
                 </td>
                 <td>
@@ -65,22 +80,43 @@
                         <span class="badge bg-danger">Cancelled</span>
                     {% endif %}
                 </td>
-                <td class="text-muted">{{ conv.created_at }}</td>
+                <td class="text-muted">{{ conv.created_at|timezone:"Asia/Karachi"|date:"Y-m-d H:i" }}</td>
                 <td><a href="{% url 'conversation_detail' conv.id %}" class="btn btn-sm btn-outline-secondary">View</a></td>
             </tr>
             {% endfor %}
-
             </tbody>
           </table>
         </div>
       </div>
+
+      {% if page_obj.paginator.num_pages > 1 %}
+      <nav class="mt-3">
+        <ul class="pagination pagination-sm mb-0">
+          {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+          {% endif %}
+          <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+          {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+          {% endif %}
+        </ul>
+      </nav>
+      {% endif %}
+
+      {% else %}
+      <div class="card">
+        <div class="card-body text-center text-muted py-5">
+          no conversations yet
+        </div>
+      </div>
+      {% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
   function refundBadgeHtml(status, label){
     if(!status){
-      return '<span class="text-muted">—</span>';
+      return '<span class="text-muted">-</span>';
     }
     let cls = "badge bg-primary";
     if(status === "approved") cls = "badge bg-success";
@@ -106,6 +142,12 @@
             item.refund_status_display
           );
         }
+        const attention = row.querySelector(".attention-cell");
+        if(attention){
+          attention.innerHTML = item.needs_attention
+            ? '<span class="badge bg-warning text-dark">Needs attention</span>'
+            : '<span class="text-muted">-</span>';
+        }
       });
     }catch(err){
       console.error("Refund status poll failed", err);
@@ -113,5 +155,28 @@
   }
 
   setInterval(refreshRefundStatuses, 10000);
+
+  // Company-scoped SSE. EventSource reconnects by itself after a drop;
+  // on reconnect we reload the latest conversation list.
+  // SSE works in one server process only.
+  (function(){
+    const statusEl = document.getElementById("sse-status");
+    let hadError = false;
+    const source = new EventSource("{% url 'company_stream' %}");
+    source.onopen = function(){
+      if(statusEl) statusEl.textContent = "Live updates on";
+      if(hadError){
+        hadError = false;
+        window.location.reload();
+      }
+    };
+    source.onmessage = function(){
+      window.location.reload();
+    };
+    source.onerror = function(){
+      hadError = true;
+      if(statusEl) statusEl.textContent = "Reconnecting...";
+    };
+  })();
 </script>
 {% endblock %}

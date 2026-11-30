@@ -2,13 +2,13 @@
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
-from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product
 from support.models import PolicyDocument
 from support.rag import index_policy_document_text, search_knowledge_base
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
 UPDATED_REFUND_TEXT = (
@@ -27,7 +27,7 @@ FAQ_TEXT = (
 )
 
 
-class RefundDocTypeRetrievalTests(TestCase):
+class RefundDocTypeRetrievalTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="Retrieval Test Co")
         customer = User.objects.create_user(

@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from django.contrib.auth.models import User
-from django.test import TestCase
 from django.utils import timezone
 from pypdf import PdfReader
 
@@ -18,6 +17,7 @@ from support.rag import (
     search_knowledge_base,
 )
 from support.seed_kb import sync_seed_policy_documents
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
 DOCS_ROOT = Path("support") / "documents"
@@ -47,7 +47,7 @@ def _search_for_conversation(conversation: Conversation, query: str) -> str:
     return search_knowledge_base(query, company_id=conversation.company_id)
 
 
-class KnowledgeBaseIsolationTests(TestCase):
+class KnowledgeBaseIsolationTests(ChromaIsolatedTestCase):
     @classmethod
     def setUpTestData(cls):
         cls.coolbreeze, _ = Company.objects.get_or_create(name="CoolBreeze AC")

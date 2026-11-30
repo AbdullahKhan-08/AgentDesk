@@ -12,6 +12,12 @@
       <div class="card-body p-4">
         <h4 class="fw-bold mb-2">{{ company.name }}</h4>
         <p class="text-muted mb-3">Company Admin area.</p>
+        <a href="{% url 'dashboard' %}" class="btn btn-primary btn-sm mb-2 me-2">
+          Live Conversations
+        </a>
+        <a href="{% url 'analytics' %}" class="btn btn-primary btn-sm mb-2 me-2">
+          Analytics
+        </a>
         <a href="{% url 'policy_documents' %}" class="btn btn-primary btn-sm mb-2 me-2">
           Policy Documents
         </a>

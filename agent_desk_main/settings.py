@@ -136,3 +136,9 @@ SIMILARITY_THRESHOLD = config(
     default=0.35,
     cast=float,
 )
+
+# Chroma persist directory. Tests override this to a temporary folder.
+CHROMA_PERSIST_DIR = config(
+    "CHROMA_PERSIST_DIR",
+    default=str(BASE_DIR / "chroma_db"),
+)

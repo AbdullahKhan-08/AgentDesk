@@ -86,6 +86,11 @@ class Conversation(models.Model):
         return self.agentlogs.filter(event_type="risk").exists()
 
     @property
+    def needs_attention(self):
+        """True when a Human Handoff was logged for this conversation."""
+        return self.agentlogs.filter(event_type="human_handoff").exists()
+
+    @property
     def latest_refund(self):
         return self.order.refund_request.order_by("-created_at").first()
 
