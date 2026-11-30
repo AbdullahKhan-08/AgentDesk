@@ -168,7 +168,7 @@
       <div>
         <p class="order-product">{{ order.product_name }}</p>
         <p class="order-meta">
-          Order #{{ order.id }}
+          Order {{ order.order_number }}
           &nbsp;·&nbsp;
           {{ order.created_at|date:"d M Y" }}
           {% if order.carrier %}

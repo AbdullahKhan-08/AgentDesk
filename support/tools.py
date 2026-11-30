@@ -8,35 +8,42 @@ from orders.models import Order, RefundRequest
 from .tracking_data import DELIVERY_DATA
 
 
-def get_order_details(order_id, conversation):
+def get_order_details(order_number, conversation):
     """
     Lookup order for this conversation's company and customer only.
     company and customer come from Conversation, never from the AI.
+    The visible order reference is order_number (not the internal pk).
     """
     try:
         company = conversation.company
         customer = conversation.user
-        chat_order_id = conversation.order_id
+        chat_order = conversation.order
 
-        if chat_order_id is not None and int(order_id) != int(chat_order_id):
+        if chat_order is None:
+            return {"error": "Order not found for this account."}
+
+        provided = str(order_number or "").strip()
+        if provided and provided not in {
+            str(chat_order.order_number),
+            str(chat_order.pk),
+        }:
             return {
                 "error": (
-                    f"This chat is only for Order #{chat_order_id}. "
-                    f"Order #{order_id} is outside this conversation. "
+                    f"This chat is only for Order {chat_order.order_number}. "
                     "Ask the customer to open that order's page instead."
                 )
             }
 
         order = (
             for_company(Order, company)
-            .filter(id=order_id, user=customer)
+            .filter(id=chat_order.pk, user=customer)
             .first()
         )
         if order is None:
             return {"error": "Order not found for this account."}
 
         return {
-            "order_id": order.pk,
+            "order_number": order.order_number,
             "product_name": order.product_name,
             "amount": str(order.amount),
             "status": order.status,
@@ -58,12 +65,13 @@ def get_refund_history(conversation):
         refunds = (
             for_company(RefundRequest, company)
             .filter(user=customer)
+            .select_related("order")
             .order_by("-created_at")
         )
         history = []
         for refund in refunds:
             history.append({
-                "order_id": refund.order.pk,
+                "order_number": refund.order.order_number,
                 "product": refund.order.product_name,
                 "reason": refund.reason,
                 "status": refund.status,

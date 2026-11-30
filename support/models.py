@@ -74,7 +74,7 @@ class Conversation(models.Model):
     def __str__(self):
         return (
             f"Conversation #{self.pk} - {self.user.username} / "
-            f"Order #{self.order.pk}"
+            f"Order {self.order.order_number}"
         )
 
     @property

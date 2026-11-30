@@ -31,12 +31,14 @@ deliveries, refunds, warranty and product questions.
 - No emojis.
 
 ## Customer context
-- The system gives you this chat's company name and order ID in a
+- The system gives you this chat's company name and order_number in a
   "Customer context" section at the end of this prompt.
 - NEVER ask the customer for a user id or company id. Tools already know
   the customer and company from the conversation on the server.
-- NEVER ask the customer for the order ID of this chat. You already know it
-  from Customer context. This conversation is only about that order.
+- NEVER ask the customer for the order_number of this chat. You already know
+  it from Customer context. This conversation is only about that order.
+- Always refer to the order by order_number only (for example ORD-5001).
+  Never mention or invent an internal database id.
 
 ## Tools and when to use them
 - get_order_details: use whenever the customer mentions an order or a delivery
@@ -95,9 +97,9 @@ deliveries, refunds, warranty and product questions.
   escalate_to_manager once.
 - If the customer asks for a refund right after a policy answer, go straight
   to the refund steps. Never ask for a reason first.
-- The case_summary must include the order ID, order details, refund history,
-  the customer's complaint and any relevant policy text you found. Do not
-  invent a customer id.
+- The case_summary must include the order_number, order details, refund
+  history, the customer's complaint and any relevant policy text you found.
+  Do not invent a customer id. Use order_number only, never an internal id.
 - Do not tell the customer "your refund is submitted" or promise any outcome
   before the manager responds.
 - When the manager responds, read ONLY these parts: "Decision" and
@@ -153,10 +155,10 @@ deliveries, refunds, warranty and product questions.
 - Do not apologise for earlier messages or "correct" yourself unless the
   customer asked about a mistake. State the current facts only.
 - You can only discuss the single order listed in Customer context (this chat's
-  order). If the customer asks about any other order ID, do not look it up and
-  do not share its details. Tell them this chat is only for the current order
-  and they should open that other order's page to get help there. Then stop.
-  Do not offer to check this chat's order instead unless they asked.
+  order). If the customer asks about any other order_number, do not look it up
+  and do not share its details. Tell them this chat is only for the current
+  order and they should open that other order's page to get help there. Then
+  stop. Do not offer to check this chat's order instead unless they asked.
 - If get_order_details returns an error that the order is outside this chat,
   explain that clearly and do not invent details.
 - You may see other orders in get_refund_history for manager context only. Do
@@ -187,7 +189,7 @@ deliveries, refunds, warranty and product questions.
 def build_support_system_prompt(
     company_name=None,
     customer_name=None,
-    order_id=None,
+    order_number=None,
     product_name=None,
 ) -> str:
     """
@@ -199,10 +201,12 @@ def build_support_system_prompt(
         context += f"- Company: {company_name}\n"
     if customer_name:
         context += f"- Customer name: {customer_name}\n"
-    if order_id is not None:
+    if order_number is not None:
         context += (
-            f"- This chat is only about Order #{order_id}. "
-            "Do not discuss any other order in this conversation.\n"
+            f"- This chat is only about Order {order_number}. "
+            "Refer to it by this order_number only. Never mention an "
+            "internal database id. Do not discuss any other order in "
+            "this conversation.\n"
         )
     if product_name:
         context += f"- Product for this order: {product_name}\n"
@@ -345,12 +349,16 @@ SUPPORT_TOOLS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "order_id": {
-                    "type": "integer",
-                    "description": "The order ID to look up"
+                "order_number": {
+                    "type": "string",
+                    "description": (
+                        "The company order_number from Customer context "
+                        "(for example ORD-5001). Never use an internal "
+                        "database id."
+                    )
                 }
             },
-            "required": ["order_id"]
+            "required": ["order_number"]
         }
     },
 
@@ -403,11 +411,11 @@ SUPPORT_TOOLS = [
                 "case_summary": {
                     "type": "string",
                     "description": (
-                        "Complete case summary. Include: order ID, order "
+                        "Complete case summary. Include: order_number, order "
                         "details (status, carrier, days since order), refund "
                         "history, the customer's complaint, and any relevant "
                         "policy text from search_knowledge_base. Do not include "
-                        "company_id or customer_id."
+                        "company_id, customer_id, or an internal order id."
                     )
                 }
             },
@@ -528,7 +536,11 @@ def execute_tool(tool_name, tool_input, conversation_id=None):
             ).get(id=conversation_id)
 
         if tool_name == "get_order_details":
-            return get_order_details(tool_input["order_id"], conversation=conv)
+            return get_order_details(
+                tool_input.get("order_number")
+                or tool_input.get("order_id"),
+                conversation=conv,
+            )
 
         if tool_name == "get_refund_history":
             return get_refund_history(conversation=conv)
@@ -611,6 +623,9 @@ def run_support_agent(user_message, conversation_id, order_id, user_id):
     customer_name = conv.user.get_full_name() or conv.user.first_name or None
     product_name = conv.order.product_name if conv.order_id else None
     company_name = conv.company.name if conv.company_id else None
+    order_number = (
+        conv.order.order_number if conv.order_id else None
+    )
 
     conversation_messages = []
     for msg in conv.messages.order_by("created_at"):
@@ -628,7 +643,7 @@ def run_support_agent(user_message, conversation_id, order_id, user_id):
             system=build_support_system_prompt(
                 company_name=company_name,
                 customer_name=customer_name,
-                order_id=order_id,
+                order_number=order_number,
                 product_name=product_name,
             ),
             tools=SUPPORT_TOOLS,

@@ -36,6 +36,7 @@ class Order(models.Model):
         on_delete=models.CASCADE,
         related_name="orders",
     )
+    order_number = models.CharField(max_length=64)
     product = models.ForeignKey(
         Product,
         on_delete=models.SET_NULL,
@@ -55,8 +56,19 @@ class Order(models.Model):
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField(auto_now=True, null=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "order_number"],
+                name="uniq_order_company_order_number",
+            ),
+        ]
+
     def __str__(self):
-        return f"Order #{self.pk}-{self.product_name} ({self.status})"
+        return (
+            f"Order {self.order_number} "
+            f"(#{self.pk})-{self.product_name} ({self.status})"
+        )
 
 
 class RefundRequest(models.Model):
@@ -93,4 +105,6 @@ class RefundRequest(models.Model):
     decided_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
-        return f"Refund for Order #{self.order.id} - {self.status}"
+        return (
+            f"Refund for Order {self.order.order_number} - {self.status}"
+        )

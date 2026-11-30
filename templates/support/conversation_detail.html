@@ -5,7 +5,7 @@
       <div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
         <a href="{% url 'dashboard' %}" class="text-muted text-decoration-none" style="font-size:13px;">← Back</a>
         <h5 class="fw-bold mb-0">Conversation #{{ conversation.id }}</h5>
-        <span class="text-muted" style="font-size:13px;">{{ conversation.user.first_name }} {{ conversation.user.last_name }} · Order #{{ conversation.order.id }} · {{ conversation.order.product_name }}</span>
+        <span class="text-muted" style="font-size:13px;">{{ conversation.user.first_name }} {{ conversation.user.last_name }} · Order {{ conversation.order.order_number }} · {{ conversation.order.product_name }}</span>
         <span id="detail-refund-status" style="font-size:13px;">
           {% if conversation.latest_refund %}
             {% if conversation.latest_refund.status == "approved" %}

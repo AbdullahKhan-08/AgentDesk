@@ -50,6 +50,7 @@ class RefundDocTypeRetrievalTests(TestCase):
         Order.objects.create(
             company=self.company,
             user=customer,
+            order_number="RETRIEVAL-1",
             product=product,
             product_name=product.name,
             amount=product.price,

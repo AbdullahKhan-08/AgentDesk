@@ -23,7 +23,7 @@
             {% for conv in conversations %}
             <tr data-conversation-id="{{ conv.id }}">
                 <td class="px-4">{{ conv.user.first_name }} {{ conv.user.last_name }}</td>
-                <td>Order #{{ conv.order.id }}</td>
+                <td>Order {{ conv.order.order_number }}</td>
                 <td>{{ conv.order.product_name }}</td>
                 <td>
                     {% if conv.manager_involved %}

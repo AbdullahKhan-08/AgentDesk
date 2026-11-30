@@ -94,6 +94,7 @@ class KnowledgeBaseIsolationTests(TestCase):
         cool_order = Order.objects.create(
             company=cls.coolbreeze,
             user=cls.cool_customer,
+            order_number="ISO-COOL-1",
             product=cool_product,
             product_name=cool_product.name,
             amount=cool_product.price,
@@ -103,6 +104,7 @@ class KnowledgeBaseIsolationTests(TestCase):
         frost_order = Order.objects.create(
             company=cls.frostpeak,
             user=cls.frost_customer,
+            order_number="ISO-FROST-1",
             product=frost_product,
             product_name=frost_product.name,
             amount=frost_product.price,

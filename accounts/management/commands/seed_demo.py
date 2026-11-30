@@ -212,6 +212,9 @@ class Command(BaseCommand):
             Order.objects.create(
                 company=company,
                 user=customer,
+                order_number=(
+                    f"SEED-{company.pk}-{customer.pk}-{existing_count + index + 1}"
+                ),
                 product=product,
                 product_name=product.name,
                 amount=product.price,

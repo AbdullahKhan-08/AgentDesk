@@ -1,5 +1,6 @@
 from django.urls import path
 
+from orders import import_views
 from support import policy_views
 
 from . import views
@@ -17,5 +18,11 @@ urlpatterns = [
         "company/policy-documents/<int:pk>/delete/",
         policy_views.policy_document_delete,
         name="policy_document_delete",
+    ),
+    path("company/import-data/", import_views.import_data, name="import_data"),
+    path(
+        "company/import-data/sample/<str:kind>/",
+        import_views.download_sample_csv,
+        name="download_sample_csv",
     ),
 ]

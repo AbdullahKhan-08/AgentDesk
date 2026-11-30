@@ -12,8 +12,11 @@
       <div class="card-body p-4">
         <h4 class="fw-bold mb-2">{{ company.name }}</h4>
         <p class="text-muted mb-3">Company Admin area.</p>
-        <a href="{% url 'policy_documents' %}" class="btn btn-primary btn-sm mb-3">
+        <a href="{% url 'policy_documents' %}" class="btn btn-primary btn-sm mb-2 me-2">
           Policy Documents
+        </a>
+        <a href="{% url 'import_data' %}" class="btn btn-primary btn-sm mb-2">
+          Import Data
         </a>
         <hr/>
         <form method="post" action="{% url 'logout' %}">
