@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product, RefundRequest
 from support.models import Conversation
-from support.rag import load_documents_for_company
+from support.seed_kb import sync_seed_policy_documents
 
 
 DEMO_PASSWORD = "DemoPass123!"
@@ -116,14 +116,22 @@ class Command(BaseCommand):
                 self._ensure_customer_orders(company, customer, products)
 
         self._prepare_document_folders(coolbreeze, frostpeak)
-        load_documents_for_company(coolbreeze.pk)
-        load_documents_for_company(frostpeak.pk)
+        cool_dir = Path("support") / "documents" / f"company_{coolbreeze.pk}"
+        frost_dir = Path("support") / "documents" / f"company_{frostpeak.pk}"
+        cool_chunks = sync_seed_policy_documents(coolbreeze, cool_dir)
+        frost_chunks = sync_seed_policy_documents(frostpeak, frost_dir)
 
         self.stdout.write(self.style.SUCCESS("Demo companies and accounts ready."))
         self.stdout.write(
             self.style.SUCCESS(
                 f"CoolBreeze company_id={coolbreeze.pk}, "
                 f"FrostPeak company_id={frostpeak.pk}"
+            )
+        )
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"KB indexed via PolicyDocument: CoolBreeze={cool_chunks} "
+                f"chunks, FrostPeak={frost_chunks} chunks"
             )
         )
         self.stdout.write("")

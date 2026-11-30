@@ -11,7 +11,10 @@
     <div class="card shadow-sm">
       <div class="card-body p-4">
         <h4 class="fw-bold mb-2">{{ company.name }}</h4>
-        <p class="text-muted mb-0">Company Admin area. More tools will be added in later steps.</p>
+        <p class="text-muted mb-3">Company Admin area.</p>
+        <a href="{% url 'policy_documents' %}" class="btn btn-primary btn-sm mb-3">
+          Policy Documents
+        </a>
         <hr/>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}

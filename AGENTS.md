@@ -17,6 +17,7 @@ Core rule: when a company gives its documents, AgentDesk becomes that company's 
 - LLM through direct API tool calling. No LangChain.
 - One small LLM client interface, chosen by the setting LLM_PROVIDER (openrouter or local). Nothing else in the code knows which one is used.
 - Secrets only in .env. Never commit keys.
+- Do not import any LLM provider SDK (OpenAI, Anthropic, etc.) in new code. Use the existing LLM call code only. A single client class will be added in a later step.
 
 ## Roles
 Customer, Company Admin, Super Admin. There is no Company Staff role.

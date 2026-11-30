@@ -10,13 +10,14 @@ from pypdf import PdfReader
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product
 from support.models import Conversation
+from support.pdf_utils import clean_extracted_text
 from support.rag import (
     chunk_text,
     company_collection_name,
     get_company_collection,
-    load_documents_for_company,
     search_knowledge_base,
 )
+from support.seed_kb import sync_seed_policy_documents
 
 
 DOCS_ROOT = Path("support") / "documents"
@@ -32,7 +33,9 @@ def _pdf_chunks_from_folder(folder: Path) -> list[str]:
         raw_text = ""
         for page in reader.pages:
             raw_text += page.extract_text() or ""
-        chunks.extend(chunk_text(raw_text, chunk_size=500))
+        chunks.extend(
+            chunk_text(clean_extracted_text(raw_text), chunk_size=500)
+        )
     return chunks
 
 
@@ -118,14 +121,14 @@ class KnowledgeBaseIsolationTests(TestCase):
             order=frost_order,
         )
 
-        # Index the seeded on-disk document folders into each company's collection.
+        # Seed PDFs become PolicyDocument rows, then Chroma is rebuilt from them.
         cool_docs = DOCS_ROOT / "company_1"
         frost_docs = DOCS_ROOT / "company_2"
         assert cool_docs.is_dir(), f"Missing CoolBreeze docs at {cool_docs}"
         assert frost_docs.is_dir(), f"Missing FrostPeak docs at {frost_docs}"
 
-        load_documents_for_company(cls.coolbreeze.pk, str(cool_docs))
-        load_documents_for_company(cls.frostpeak.pk, str(frost_docs))
+        sync_seed_policy_documents(cls.coolbreeze, cool_docs)
+        sync_seed_policy_documents(cls.frostpeak, frost_docs)
 
         cls.company_1_chunks = _pdf_chunks_from_folder(cool_docs)
         cls.company_2_chunks = _pdf_chunks_from_folder(frost_docs)

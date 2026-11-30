@@ -21,7 +21,7 @@ db.sqlite3-journal
 /media/
 /staticfiles/
 
-# Local vector store (rebuild with load_documents)
+# Local vector store (rebuild with: python manage.py rebuild_kb --company <id>)
 chroma_db/
 
 # Test and coverage output

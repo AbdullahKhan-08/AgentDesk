@@ -50,9 +50,12 @@ deliveries, refunds, warranty and product questions.
   what it returns. Never invent or assume a policy, time limit or amount.
   Always use a status-specific query. Do not use a vague query like
   "refund eligibility policy" alone.
-- If search_knowledge_base returns "nothing found", say honestly that the
-  company documents do not cover that question and the company team will
-  need to review. Do not invent an answer.
+- When calling search_knowledge_base, set doc_type when you know the topic:
+  "Refund" for refund questions, "Warranty" for warranty questions,
+  "Shipping" for delivery or shipping questions. Omit doc_type when unsure.
+- If search_knowledge_base returns "nothing found", say that the company
+  documents do not cover this question, and the company team will review it.
+  Do not invent an answer. Do not say you could not retrieve information.
 - escalate_to_manager: use only for refund requests (see Refund handling).
 
 ## When to call tools
@@ -61,9 +64,12 @@ deliveries, refunds, warranty and product questions.
   needed. Answer directly, using search_knowledge_base for policy facts.
 - Never make the same tool call twice with the same input in one conversation.
   Reuse the result you already have.
-- If a tool returns an error or no data, tell the customer plainly that you
-  could not retrieve that information right now, and say what you will do
-  next or what they can do. Never fill the gap with guesses.
+- If a tool returns a real error or exception (for example a message that
+  starts with "Tool error"), tell the customer plainly that you could not
+  retrieve that information right now, and say what you will do next or what
+  they can do. Never fill the gap with guesses.
+- An empty search result ("nothing found") is not a tool error. For that case
+  use only the documents-do-not-cover wording above.
 
 ## Refund handling
 - You never approve or deny a refund yourself.
@@ -72,7 +78,8 @@ deliveries, refunds, warranty and product questions.
   2. If status is dispatched and carrier/tracking exist, call
      check_delivery_status.
   3. Call get_refund_history.
-  4. Call search_knowledge_base with a query that matches the order status:
+  4. Call search_knowledge_base with doc_type "Refund" and a query that
+     matches the order status:
      - pending: "pending order not shipped refund policy"
      - dispatched / not delivered: "non-delivery dispatched refund after 14 days"
      - cancelled: "cancelled order full refund policy"
@@ -141,7 +148,8 @@ deliveries, refunds, warranty and product questions.
   so you can add it to the case. Do not say "let me know", "tell me in this
   chat", or "I can note that" unless a tool actually records that information.
 - Never invent tool failures. Only say you could not retrieve details if a tool
-  in this turn returned an error or no data.
+  in this turn returned a real error or exception. Do not use that sentence
+  when search_knowledge_base returns "nothing found".
 - Do not apologise for earlier messages or "correct" yourself unless the
   customer asked about a mistake. State the current facts only.
 - You can only discuss the single order listed in Customer context (this chat's
@@ -414,7 +422,9 @@ SUPPORT_TOOLS = [
             "warranty policy and product FAQs. Use this when the customer asks "
             "about company policies, warranty coverage, warranty claims, "
             "refund eligibility, or general product information that needs "
-            "accurate company documentation."
+            "accurate company documentation. Set doc_type to Refund for refund "
+            "questions, Warranty for warranty questions, Shipping for delivery "
+            "questions. Omit doc_type when unsure."
         ),
         "input_schema": {
             "type": "object",
@@ -425,6 +435,15 @@ SUPPORT_TOOLS = [
                         "The search query to find relevant information from "
                         "company documents. Be specific, for example "
                         "'refund eligibility within 30 days' instead of just 'refund'."
+                    )
+                },
+                "doc_type": {
+                    "type": "string",
+                    "enum": ["Refund", "Warranty", "Shipping", "FAQ"],
+                    "description": (
+                        "Optional document type filter. Use Refund, Warranty, "
+                        "Shipping, or FAQ when the topic is clear. Omit when "
+                        "unsure."
                     )
                 }
             },
@@ -454,7 +473,8 @@ MANAGER_TOOLS = [
         "description": (
             "Search this company's policy documents. Use this when the case "
             "summary is missing the policy section for pending, cancelled, "
-            "non-delivery, or post-delivery refunds."
+            "non-delivery, or post-delivery refunds. Prefer doc_type Refund "
+            "for refund policy lookups."
         ),
         "input_schema": {
             "type": "object",
@@ -464,6 +484,14 @@ MANAGER_TOOLS = [
                     "description": (
                         "Specific policy query, for example "
                         "'non-delivery dispatched refund after 14 days'."
+                    )
+                },
+                "doc_type": {
+                    "type": "string",
+                    "enum": ["Refund", "Warranty", "Shipping", "FAQ"],
+                    "description": (
+                        "Optional document type filter. Prefer Refund for "
+                        "refund policy lookups."
                     )
                 }
             },
@@ -551,10 +579,24 @@ def execute_tool(tool_name, tool_input, conversation_id=None):
             return get_customer_risk_profile(conversation=conv)
 
         if tool_name == "search_knowledge_base":
-            return search_knowledge_base(
+            result = search_knowledge_base(
                 tool_input["query"],
                 company_id=conv.company_id,
+                doc_type=tool_input.get("doc_type"),
             )
+            if (
+                isinstance(result, dict)
+                and result.get("result") == "nothing found"
+            ):
+                AgentLog.objects.create(
+                    conversation=conv,
+                    event_type="human_handoff",
+                    message=(
+                        "search_knowledge_base returned nothing found; "
+                        "company team should review."
+                    ),
+                )
+            return result
 
         return f"Unknown tool: {tool_name}"
     except Exception as exc:
@@ -785,9 +827,13 @@ def run_risk_agent(conversation_id):
 
 
 # wrapper function. # because it is returning as a string
-def search_knowledge_base(query, company_id=None):
+def search_knowledge_base(query, company_id=None, doc_type=None):
     try:
-        result = rag_search(query, company_id=company_id)
+        result = rag_search(
+            query,
+            company_id=company_id,
+            doc_type=doc_type,
+        )
         return {"result": result}
     except Exception as exc:
         return f"Tool error: {exc}"
