@@ -113,7 +113,11 @@
  {% comment %} we donot have to handle form because it will be handled by auth_views it self.  {% endcomment %}
   {% if form.errors %}
   <div class="error-msg">
-    Invalid username or password. Please try again.
+    {% if form.non_field_errors %}
+      {{ form.non_field_errors|striptags }}
+    {% else %}
+      Invalid username or password. Please try again.
+    {% endif %}
   </div>
   {% endif %}
 

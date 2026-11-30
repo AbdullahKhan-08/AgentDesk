@@ -1,6 +1,6 @@
 from django.shortcuts import render, get_object_or_404
 from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required
+from accounts.decorators import company_required
 from .models import Order, RefundRequest
 from support.models import Conversation
 
@@ -19,21 +19,22 @@ def serialize_order_refunds(order):
     ]
 
 
-# Create your views here.
-@login_required
+@company_required
 def orders_list(request):
-    # it means that show only that orders which is requested by logged in user.
-    orders = Order.objects.filter(user=request.user)  # used for logged in user.
+    # CoolBreeze behaviour: show only the logged-in customer's orders.
+    company = request.company
+    orders = Order.objects.filter(user=request.user)
     context = {
-        'orders': orders
+        "orders": orders,
+        "company": company,
     }
-    return render(request, 'orders_list.html', context)
+    return render(request, "orders_list.html", context)
 
 
-@login_required
+@company_required
 def order_detail(request, id):
+    company = request.company
     order = get_object_or_404(Order, id=id, user=request.user)
-    # get refund history fo this history.
     refunds = RefundRequest.objects.filter(order=order).order_by("-created_at")
     try:
         conversation = Conversation.objects.get(user=request.user, order=order)
@@ -43,18 +44,17 @@ def order_detail(request, id):
         previous_messages = []
 
     context = {
-        'order': order,
-        'refunds': refunds,
-        'conversation': conversation,
-        'previous_messages': previous_messages,
+        "order": order,
+        "refunds": refunds,
+        "conversation": conversation,
+        "previous_messages": previous_messages,
+        "company": company,
     }
     return render(request, "order_detail.html", context)
 
 
-@login_required
+@company_required
 def order_refunds_api(request, id):
     """JSON refund history for the logged-in customer's order page."""
     order = get_object_or_404(Order, id=id, user=request.user)
     return JsonResponse({"refunds": serialize_order_refunds(order)})
-
-
