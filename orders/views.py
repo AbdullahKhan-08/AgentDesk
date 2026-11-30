@@ -1,13 +1,18 @@
 from django.shortcuts import render, get_object_or_404
 from django.http import JsonResponse
+
 from accounts.decorators import company_required
+from accounts.helpers import for_company
 from .models import Order, RefundRequest
 from support.models import Conversation
 
 
 def serialize_order_refunds(order):
     """Return refund rows for live UI updates from RefundRequest.status."""
+    company = order.company
     refunds = RefundRequest.objects.filter(order=order).order_by("-created_at")
+    if company is not None:
+        refunds = for_company(refunds, company)
     return [
         {
             "id": refund.pk,
@@ -21,9 +26,8 @@ def serialize_order_refunds(order):
 
 @company_required
 def orders_list(request):
-    # CoolBreeze behaviour: show only the logged-in customer's orders.
     company = request.company
-    orders = Order.objects.filter(user=request.user)
+    orders = for_company(Order, company).filter(user=request.user)
     context = {
         "orders": orders,
         "company": company,
@@ -34,10 +38,18 @@ def orders_list(request):
 @company_required
 def order_detail(request, id):
     company = request.company
-    order = get_object_or_404(Order, id=id, user=request.user)
-    refunds = RefundRequest.objects.filter(order=order).order_by("-created_at")
+    order = get_object_or_404(
+        for_company(Order, company).filter(user=request.user),
+        id=id,
+    )
+    refunds = for_company(RefundRequest, company).filter(
+        order=order
+    ).order_by("-created_at")
     try:
-        conversation = Conversation.objects.get(user=request.user, order=order)
+        conversation = for_company(Conversation, company).get(
+            user=request.user,
+            order=order,
+        )
         previous_messages = conversation.messages.order_by("created_at")
     except Conversation.DoesNotExist:
         conversation = None
@@ -56,5 +68,9 @@ def order_detail(request, id):
 @company_required
 def order_refunds_api(request, id):
     """JSON refund history for the logged-in customer's order page."""
-    order = get_object_or_404(Order, id=id, user=request.user)
+    company = request.company
+    order = get_object_or_404(
+        for_company(Order, company).filter(user=request.user),
+        id=id,
+    )
     return JsonResponse({"refunds": serialize_order_refunds(order)})

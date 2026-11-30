@@ -127,3 +127,10 @@ SESSION_SAVE_EVERY_REQUEST = True
 
 ANTHROPIC_API_KEY = config("ANTHROPIC_API_KEY", default="")
 ANTHROPIC_MODEL = config("ANTHROPIC_MODEL", default="")
+
+# Minimum cosine similarity for RAG hits (0 to 1). Below this = nothing found.
+SIMILARITY_THRESHOLD = config(
+    "SIMILARITY_THRESHOLD",
+    default=0.35,
+    cast=float,
+)

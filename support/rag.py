@@ -1,22 +1,29 @@
-import  chromadb
+import os
+from pathlib import Path
+
+import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
-import os   
+from django.conf import settings
 from pypdf import PdfReader
 
-# initialize chromadb client
 client = chromadb.PersistentClient(path="./chroma_db")
-
-# initialize embedding function
 embedding_fu = DefaultEmbeddingFunction()
 
-# get or create a collection - just like table in regular db
-collection = client.get_or_create_collection(
-    name="coolbreez_docs",
-    embedding_function=embedding_fu
-)
 
-def chunk_text(text,chunk_size=500):
-    # chunk =  I will learn Python -> [I],[I will]...
+def company_collection_name(company_id: int) -> str:
+    """Build the Chroma collection name on the server from company ID."""
+    return f"company_{int(company_id)}"
+
+
+def get_company_collection(company_id: int):
+    return client.get_or_create_collection(
+        name=company_collection_name(company_id),
+        embedding_function=embedding_fu,
+        metadata={"hnsw:space": "cosine"},
+    )
+
+
+def chunk_text(text, chunk_size=500):
     words = text.split()
     chunks = []
     current_chunk = []
@@ -36,64 +43,108 @@ def chunk_text(text,chunk_size=500):
 
     return chunks
 
-def load_documents():
-    global collection
-    docs_path = "support/documents"
+
+def load_documents_for_company(company_id: int, docs_path: str | None = None):
+    """
+    Load PDFs from a folder into that company's Chroma collection.
+    Default path: support/documents/company_<id>/
+    """
+    if docs_path is None:
+        docs_path = str(
+            Path("support") / "documents" / f"company_{int(company_id)}"
+        )
+
+    name = company_collection_name(company_id)
+    try:
+        client.delete_collection(name)
+    except Exception:
+        pass
+
+    collection = get_company_collection(company_id)
     documents = []
     ids = []
 
-    # Rebuild collection so old PDF chunks are not mixed with new docs.
-    try:
-        client.delete_collection("coolbreez_docs")
-    except Exception:
-        pass
-    collection = client.get_or_create_collection(
-        name="coolbreez_docs",
-        embedding_function=embedding_fu,
-    )
+    if not os.path.isdir(docs_path):
+        print(f"No documents folder for company {company_id}: {docs_path}")
+        return 0
 
-    for filename in os.listdir(docs_path):
-        if filename.endswith(".pdf"):
-            # filepath: support/documents/refund_policy.pdf
-            filepath = os.path.join(docs_path, filename)
-            reader = PdfReader(filepath)
+    for filename in sorted(os.listdir(docs_path)):
+        if not filename.endswith(".pdf"):
+            continue
+        filepath = os.path.join(docs_path, filename)
+        reader = PdfReader(filepath)
+        raw_text = ""
+        for page in reader.pages:
+            raw_text += page.extract_text() or ""
 
-            raw_text = ""
-            for page in reader.pages:
-                raw_text += page.extract_text() or ""
-
-            chunks = chunk_text(raw_text, chunk_size=500)
-
-            for i, chunk in enumerate(chunks):
-                documents.append(chunk)
-                ids.append(f"{filename}_{i}")
+        chunks = chunk_text(raw_text, chunk_size=500)
+        for i, chunk in enumerate(chunks):
+            documents.append(chunk)
+            ids.append(f"{filename}_{i}")
 
     if documents:
         collection.add(documents=documents, ids=ids)
 
-    print(f"Loaded {len(documents)} chunks into ChromaDB")
-    
-def search_knowledge_base(query):
-    results = collection.query(query_texts=[query], n_results=3)
-    print("DEBUG RESULTS:", results["documents"])
-    if not results["documents"][0]:
-        return "No relevant information found in company documents."
-    
-    matched_chunks = results["documents"][0]
-    return "\n\n".join(matched_chunks)
-
-"""
-matched_chunks = [
-    "Refund requests must be submitted within 30 days of delivery.",
-    "Approved refunds are processed within 7 to 10 business days.",
-    "Products purchased during sales are eligible for exchange only."
-]
+    print(
+        f"Loaded {len(documents)} chunks into {name} from {docs_path}"
+    )
+    return len(documents)
 
 
-Refund requests must be submitted within 30 days of delivery.
+def load_documents():
+    """
+    Backwards-compatible loader: indexes every support/documents/company_<id>/
+    folder found on disk.
+    """
+    root = Path("support") / "documents"
+    if not root.exists():
+        print("No support/documents folder found")
+        return
 
-Approved refunds are processed within 7 to 10 business days.
+    total = 0
+    for path in sorted(root.iterdir()):
+        if path.is_dir() and path.name.startswith("company_"):
+            company_id = path.name.replace("company_", "", 1)
+            if company_id.isdigit():
+                total += load_documents_for_company(int(company_id), str(path))
+    print(f"Total chunks loaded: {total}")
 
-Products purchased during sales are eligible for exchange only.
 
-"""
+def search_knowledge_base(query, company_id: int):
+    """
+    Search only the conversation company's collection.
+    Returns 'nothing found' when no chunk passes SIMILARITY_THRESHOLD.
+    """
+    collection = get_company_collection(company_id)
+    threshold = float(getattr(settings, "SIMILARITY_THRESHOLD", 0.35))
+
+    try:
+        count = collection.count()
+        if count == 0:
+            return "nothing found"
+        results = collection.query(
+            query_texts=[query],
+            n_results=min(3, count),
+            include=["documents", "distances"],
+        )
+    except Exception as exc:
+        print(f"KB search error: {exc}")
+        return "nothing found"
+
+    docs = (results.get("documents") or [[]])[0]
+    distances = (results.get("distances") or [[]])[0]
+
+    if not docs:
+        return "nothing found"
+
+    kept = []
+    for doc, distance in zip(docs, distances):
+        # Cosine space: distance is 1 - similarity.
+        similarity = 1.0 - float(distance)
+        if similarity >= threshold:
+            kept.append(doc)
+
+    if not kept:
+        return "nothing found"
+
+    return "\n\n".join(kept)

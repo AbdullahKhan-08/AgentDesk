@@ -5,9 +5,10 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.views.decorators.http import require_POST
 import json
 
+from accounts.decorators import company_required
+from accounts.helpers import for_company
 from orders.models import Order
 from orders.views import serialize_order_refunds
-from accounts.decorators import company_required
 from support.models import Conversation, Message
 from .agents import run_support_agent
 from .event_queue import subscribe, unsubscribe, publish
@@ -22,10 +23,20 @@ def chat(request, order_id):
 
     if not user_message:
         return JsonResponse({"error": "Empty message"}, status=400)
-    order = get_object_or_404(Order, id=order_id, user=request.user)
-    conversation, created = Conversation.objects.get_or_create(
-        user=request.user, order=order
+
+    order = get_object_or_404(
+        for_company(Order, company).filter(user=request.user),
+        id=order_id,
     )
+    conversation, created = Conversation.objects.get_or_create(
+        user=request.user,
+        order=order,
+        defaults={"company": company},
+    )
+    if conversation.company_id is None:
+        conversation.company = company
+        conversation.save(update_fields=["company"])
+
     Message.objects.create(
         conversation=conversation, role="user", content=user_message
     )
@@ -44,18 +55,18 @@ def chat(request, order_id):
     return JsonResponse({
         "reply": reply,
         "refunds": serialize_order_refunds(order),
-        "company_id": company.pk,
     })
 
 
 @staff_member_required
 def dashboard(request):
-    # Keep CoolBreeze staff dashboard behaviour. Company scoping comes later.
+    company = None
     if hasattr(request.user, "userprofile"):
         company = request.user.userprofile.company
+        conversations = for_company(Conversation, company).order_by("-created_at")
     else:
-        company = None
-    conversations = Conversation.objects.all().order_by("-created_at")
+        conversations = Conversation.objects.none()
+
     context = {
         "conversations": conversations,
         "company": company,
@@ -67,7 +78,12 @@ def dashboard(request):
 def dashboard_refund_statuses(request):
     """Light-poll JSON for staff dashboard refund status column."""
     items = []
-    conversations = Conversation.objects.select_related("order").all()
+    if hasattr(request.user, "userprofile"):
+        company = request.user.userprofile.company
+        conversations = for_company(Conversation, company).select_related("order")
+    else:
+        conversations = Conversation.objects.none()
+
     for conv in conversations:
         refund = conv.latest_refund
         items.append({
@@ -82,12 +98,18 @@ def dashboard_refund_statuses(request):
 
 @staff_member_required
 def conversation_detail(request, conversation_id):
-    conversation = get_object_or_404(Conversation, id=conversation_id)
-    messages = conversation.messages.order_by("created_at")
-    agentlogs = conversation.agentlogs.order_by("created_at")
     company = None
     if hasattr(request.user, "userprofile"):
         company = request.user.userprofile.company
+        conversation = get_object_or_404(
+            for_company(Conversation, company),
+            id=conversation_id,
+        )
+    else:
+        return JsonResponse({"error": "No company linked"}, status=403)
+
+    messages = conversation.messages.order_by("created_at")
+    agentlogs = conversation.agentlogs.order_by("created_at")
 
     context = {
         "conversation": conversation,
@@ -100,16 +122,23 @@ def conversation_detail(request, conversation_id):
 
 @login_required
 def conversation_stream(request, conversation_id):
-    conversation = get_object_or_404(Conversation, id=conversation_id)
+    if hasattr(request.user, "userprofile"):
+        company = request.user.userprofile.company
+        conversation = get_object_or_404(
+            for_company(Conversation, company),
+            id=conversation_id,
+        )
+    else:
+        return JsonResponse({"error": "No company linked"}, status=403)
 
-    def event_stream(conversation_id):
-        q = subscribe(conversation_id)
+    def event_stream(stream_conversation_id):
+        q = subscribe(stream_conversation_id)
         try:
             while True:
                 event = q.get()
                 yield f"data: {json.dumps(event)}\n\n"
         finally:
-            unsubscribe(conversation_id, q)
+            unsubscribe(stream_conversation_id, q)
 
     response = StreamingHttpResponse(
         event_stream(conversation.pk),

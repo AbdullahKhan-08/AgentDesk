@@ -3,14 +3,21 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from accounts.helpers import for_company
 from orders.models import Order, RefundRequest
 from .tracking_data import DELIVERY_DATA
 
 
-def get_order_details(order_id, user_id=None, chat_order_id=None):
-    # Ownership-checked lookup so Alex cannot see another customer's order.
-    # chat_order_id locks this chat to one order page only.
+def get_order_details(order_id, conversation):
+    """
+    Lookup order for this conversation's company and customer only.
+    company and customer come from Conversation, never from the AI.
+    """
     try:
+        company = conversation.company
+        customer = conversation.user
+        chat_order_id = conversation.order_id
+
         if chat_order_id is not None and int(order_id) != int(chat_order_id):
             return {
                 "error": (
@@ -20,12 +27,13 @@ def get_order_details(order_id, user_id=None, chat_order_id=None):
                 )
             }
 
-        if user_id is not None:
-            order = Order.objects.filter(id=order_id, user_id=user_id).first()
-            if order is None:
-                return {"error": "Order not found for this account."}
-        else:
-            order = Order.objects.get(id=order_id)
+        order = (
+            for_company(Order, company)
+            .filter(id=order_id, user=customer)
+            .first()
+        )
+        if order is None:
+            return {"error": "Order not found for this account."}
 
         return {
             "order_id": order.pk,
@@ -38,16 +46,19 @@ def get_order_details(order_id, user_id=None, chat_order_id=None):
             "ordered_on": order.created_at.strftime("%d %b %Y"),
             "days_since_order": (timezone.now() - order.created_at).days,
         }
-    except Order.DoesNotExist:
-        return {"error": "Order not found for this account."}
     except Exception as exc:
         return f"Error retrieving order details: {exc}"
 
 
-def get_refund_history(user_id):
+def get_refund_history(conversation):
+    """Refund history for the conversation customer within the company."""
     try:
-        refunds = RefundRequest.objects.filter(user_id=user_id).order_by(
-            "-created_at"
+        company = conversation.company
+        customer = conversation.user
+        refunds = (
+            for_company(RefundRequest, company)
+            .filter(user=customer)
+            .order_by("-created_at")
         )
         history = []
         for refund in refunds:
@@ -57,7 +68,6 @@ def get_refund_history(user_id):
                 "reason": refund.reason,
                 "status": refund.status,
                 "requested_on": refund.created_at.strftime("%d %b %Y"),
-                # False = seed/open request still needs first manager decision.
                 "manager_decision_recorded": (
                     refund.decided_at is not None
                     or refund.status == "under_review"
@@ -80,7 +90,7 @@ def check_delivery_status(tracking_number, carrier):
             "estimated_delivery": "Contact Carrier Directly",
             "delay_reason": "No updates from carrier",
         }
-        result = DELIVERY_DATA.get(tracking_number, default_response)
+        result = dict(DELIVERY_DATA.get(tracking_number, default_response))
         result["tracking_number"] = tracking_number
         result["carrier"] = carrier
         return result
@@ -88,19 +98,23 @@ def check_delivery_status(tracking_number, carrier):
         return f"Error checking delivery status: {exc}"
 
 
-def get_customer_risk_profile(user_id, exclude_order_id=None):
+def get_customer_risk_profile(conversation, exclude_order_id=None):
+    """Risk profile for the conversation customer within the company only."""
     try:
-        refunds = RefundRequest.objects.filter(user_id=user_id)
-        orders = Order.objects.filter(user_id=user_id)
+        company = conversation.company
+        customer = conversation.user
+        if exclude_order_id is None:
+            exclude_order_id = conversation.order_id
 
-        # Ratio uses only past decided requests (approved/denied).
+        refunds = for_company(RefundRequest, company).filter(user=customer)
+        orders = for_company(Order, company).filter(user=customer)
+
         decided = refunds.filter(status__in=["approved", "denied"])
         if exclude_order_id is not None:
             decided = decided.exclude(order_id=exclude_order_id)
 
         pending_qs = refunds.filter(status__in=["pending", "under_review"])
         if exclude_order_id is not None:
-            # Current order's open request is shown separately, not in ratio.
             current_open = pending_qs.filter(order_id=exclude_order_id).count()
             pending_other = pending_qs.exclude(order_id=exclude_order_id).count()
         else:
@@ -115,14 +129,12 @@ def get_customer_risk_profile(user_id, exclude_order_id=None):
 
         total_orders = orders.count()
         total_decided = decided.count()
-
         if total_orders > 0:
             refund_to_order_ratio = round(total_decided / total_orders, 2)
         else:
             refund_to_order_ratio = 0
 
         return {
-            "user_id": user_id,
             "total_orders": total_orders,
             "total_refund_request": total_decided,
             "pending_requests": pending_other + current_open,
@@ -168,14 +180,14 @@ def parse_manager_decision(manager_text: str) -> dict:
 
 
 def get_open_refund_for_order(order):
-    return (
-        RefundRequest.objects.filter(
-            order=order,
-            status__in=["pending", "under_review"],
-        )
-        .order_by("-created_at")
-        .first()
+    company = order.company
+    qs = RefundRequest.objects.filter(
+        order=order,
+        status__in=["pending", "under_review"],
     )
+    if company is not None:
+        qs = for_company(qs, company)
+    return qs.order_by("-created_at").first()
 
 
 def save_manager_decision_to_refund(order, user, manager_text, reason=None):
@@ -195,12 +207,14 @@ def save_manager_decision_to_refund(order, user, manager_text, reason=None):
     refund = get_open_refund_for_order(order)
     if refund is None:
         refund = RefundRequest(
+            company=order.company,
             order=order,
             user=user,
             reason=reason or "Customer requested a refund.",
             created_at=timezone.now(),
         )
 
+    refund.company = order.company
     refund.status = status_map[parsed["decision"]]
     refund.customer_safe_reason = parsed["customer_safe_reason"]
     refund.internal_notes = parsed["internal_notes"]
