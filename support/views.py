@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import timedelta
 
 from django.core.paginator import Paginator
 from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.decorators import company_admin_required, company_required
+from accounts.decorators import company_admin_required, customer_required
 from accounts.helpers import for_company
 from orders.models import Order
 from orders.views import serialize_order_refunds
@@ -29,27 +31,67 @@ logger = logging.getLogger(__name__)
 
 # SSE works in one server process only (see support/event_queue.py and README).
 DASHBOARD_PAGE_SIZE = 20
+MAX_CHAT_MESSAGE_LENGTH = 1000
+MAX_CHAT_MESSAGES_PER_MINUTE = 10
 
 
 def _customer_display_name(user) -> str:
     return (user.first_name or "").strip() or user.username
 
 
-@company_required
+def _customer_message_rate_exceeded(user) -> bool:
+    """True when this customer sent 10+ chat messages in the last minute."""
+    window_start = timezone.now() - timedelta(seconds=60)
+    recent = Message.objects.filter(
+        conversation__user=user,
+        role="user",
+        created_at__gte=window_start,
+    ).count()
+    return recent >= MAX_CHAT_MESSAGES_PER_MINUTE
+
+
+@customer_required
 @require_POST
 def chat(request, order_id):
     company = request.company
-    data = json.loads(request.body)
-    user_message = data.get("message")
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid request."}, status=400)
 
+    user_message = str(data.get("message") or "").strip()
     if not user_message:
-        return JsonResponse({"error": "Empty message"}, status=400)
+        return JsonResponse(
+            {"error": "Empty message is not sent."},
+            status=400,
+        )
+    if len(user_message) > MAX_CHAT_MESSAGE_LENGTH:
+        return JsonResponse(
+            {
+                "error": (
+                    f"Message is too long. "
+                    f"Maximum is {MAX_CHAT_MESSAGE_LENGTH} characters."
+                ),
+            },
+            status=400,
+        )
+
+    if _customer_message_rate_exceeded(request.user):
+        return JsonResponse(
+            {
+                "error": (
+                    "You can send at most 10 messages per minute. "
+                    "Please wait a moment and try again."
+                ),
+            },
+            status=429,
+        )
 
     order = get_object_or_404(
         for_company(Order, company).filter(user=request.user),
         id=order_id,
     )
-    conversation, created = Conversation.objects.get_or_create(
+    conversation, _created = Conversation.objects.get_or_create(
         user=request.user,
         order=order,
         defaults={"company": company},
@@ -59,7 +101,9 @@ def chat(request, order_id):
         conversation.save(update_fields=["company"])
 
     Message.objects.create(
-        conversation=conversation, role="user", content=user_message
+        conversation=conversation,
+        role="user",
+        content=user_message,
     )
     event = {
         "type": "user_message",
@@ -67,15 +111,33 @@ def chat(request, order_id):
         "name": _customer_display_name(request.user),
     }
     publish(conversation.pk, event, company_id=company.pk)
-    reply = run_support_agent(
-        user_message, conversation.pk, order.pk, request.user.id
+
+    try:
+        reply = run_support_agent(
+            user_message,
+            conversation.pk,
+            order.pk,
+            request.user.id,
+        )
+    except Exception as exc:
+        logger.error("Support agent failed: %s", exc)
+        reply = (
+            "Sorry, I could not complete that just now. "
+            "Please try again in a moment."
+        )
+
+    # Always save the reply so it shows when the customer reopens the chat.
+    Message.objects.create(
+        conversation=conversation,
+        role="agent",
+        content=reply,
     )
 
-    Message.objects.create(conversation=conversation, role="agent", content=reply)
-
+    refunds = serialize_order_refunds(order)
     return JsonResponse({
         "reply": reply,
-        "refunds": serialize_order_refunds(order),
+        "refunds": refunds,
+        "latest_refund": refunds[0] if refunds else None,
     })
 
 

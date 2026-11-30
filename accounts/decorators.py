@@ -40,3 +40,17 @@ def company_admin_required(view_func):
         return view_func(request, *args, **kwargs)
 
     return _wrapped
+
+
+def customer_required(view_func):
+    """Require a Customer profile for customer order and chat pages."""
+
+    @company_required
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        profile = request.user.userprofile
+        if profile.role != UserProfile.ROLE_CUSTOMER:
+            return redirect("company_dashboard")
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
