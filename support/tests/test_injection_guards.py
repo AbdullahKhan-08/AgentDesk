@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
-from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Company, UserProfile
@@ -17,10 +16,11 @@ from support.agents import (
     search_knowledge_base,
 )
 from support.models import Conversation, Message, PolicyDocument
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 from support.tests.test_agent_loop import _text_response
 
 
-class InjectionGuardTests(TestCase):
+class InjectionGuardTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="Inject Co")
         self.user = User.objects.create_user(

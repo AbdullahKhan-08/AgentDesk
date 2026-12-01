@@ -3,8 +3,12 @@
 All company data tables have a `company` foreign key. Times are stored in UTC.
 
 ## Company
-- name (unique, case-insensitive)
+- name (unique, case-insensitive; internal)
+- display_name (blank ok; customer-facing, else name)
+- agent_name (blank ok; customer-facing, else "Support Assistant")
+- profile_locked (bool; when True, automatic extraction does not change names)
 - created_at
+- helpers: shown_name, shown_agent_name
 
 ## UserProfile
 - user: one to one with Django User

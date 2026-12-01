@@ -13,7 +13,11 @@ from django.views.decorators.http import require_POST
 
 from accounts.decorators import company_admin_required
 from accounts.helpers import for_company
-from support.forms import PolicyDocumentUploadForm
+from support.company_profile import (
+    maybe_update_company_profile_from_text,
+    refresh_company_profile_from_documents,
+)
+from support.forms import CompanyProfileForm, PolicyDocumentUploadForm
 from support.models import PolicyDocument
 from support.pdf_utils import PdfValidationError, validate_and_extract_pdf
 from support.rag import (
@@ -24,10 +28,28 @@ from support.rag import (
 logger = logging.getLogger(__name__)
 
 
+def _policy_documents_context(company, form=None, profile_form=None):
+    documents = for_company(PolicyDocument, company)
+    if form is None:
+        form = PolicyDocumentUploadForm()
+    if profile_form is None:
+        profile_form = CompanyProfileForm(
+            initial={
+                "display_name": company.shown_name,
+                "agent_name": company.shown_agent_name,
+            },
+        )
+    return {
+        "company": company,
+        "documents": documents,
+        "form": form,
+        "profile_form": profile_form,
+    }
+
+
 @company_admin_required
 def policy_documents(request: HttpRequest) -> HttpResponse:
     company = request.company
-    documents = for_company(PolicyDocument, company)
     form = PolicyDocumentUploadForm()
 
     if request.method == "POST":
@@ -45,11 +67,7 @@ def policy_documents(request: HttpRequest) -> HttpResponse:
                 return render(
                     request,
                     "support/policy_documents.html",
-                    {
-                        "company": company,
-                        "documents": documents,
-                        "form": form,
-                    },
+                    _policy_documents_context(company, form=form),
                 )
 
             if for_company(PolicyDocument, company).filter(
@@ -63,11 +81,7 @@ def policy_documents(request: HttpRequest) -> HttpResponse:
                 return render(
                     request,
                     "support/policy_documents.html",
-                    {
-                        "company": company,
-                        "documents": documents,
-                        "form": form,
-                    },
+                    _policy_documents_context(company, form=form),
                 )
 
             same_type_exists = for_company(PolicyDocument, company).filter(
@@ -112,6 +126,9 @@ def policy_documents(request: HttpRequest) -> HttpResponse:
 
                     doc.chunk_count = chunk_count
                     doc.save(update_fields=["chunk_count"])
+                # Outside the atomic block: profile extraction must not
+                # roll back a successful upload / index.
+                maybe_update_company_profile_from_text(company, cleaned_text)
             except IntegrityError:
                 messages.error(
                     request,
@@ -150,12 +167,56 @@ def policy_documents(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "support/policy_documents.html",
-        {
-            "company": company,
-            "documents": documents,
-            "form": form,
-        },
+        _policy_documents_context(company, form=form),
     )
+
+
+@company_admin_required
+@require_POST
+def company_profile_save(request: HttpRequest) -> HttpResponse:
+    """Save display/agent names and lock the profile for this company."""
+    company = request.company
+    form = CompanyProfileForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Could not save company profile.")
+        return render(
+            request,
+            "support/policy_documents.html",
+            _policy_documents_context(company, profile_form=form),
+        )
+    company.display_name = form.cleaned_data["display_name"]
+    company.agent_name = form.cleaned_data["agent_name"]
+    company.profile_locked = True
+    company.save(
+        update_fields=["display_name", "agent_name", "profile_locked"],
+    )
+    messages.success(
+        request,
+        "Company profile saved. Automatic extraction is locked.",
+    )
+    return redirect("policy_documents")
+
+
+@company_admin_required
+@require_POST
+def company_profile_reset(request: HttpRequest) -> HttpResponse:
+    """Clear names, unlock, and re-run extraction from documents."""
+    company = request.company
+    company.display_name = ""
+    company.agent_name = ""
+    company.profile_locked = False
+    company.save(
+        update_fields=["display_name", "agent_name", "profile_locked"],
+    )
+    refresh_company_profile_from_documents(company)
+    company.refresh_from_db()
+    messages.success(
+        request,
+        "Company profile reset to automatic. "
+        f"Display name: {company.shown_name}. "
+        f"Agent name: {company.shown_agent_name}.",
+    )
+    return redirect("policy_documents")
 
 
 @company_admin_required

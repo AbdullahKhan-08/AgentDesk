@@ -18,7 +18,29 @@ class Product(models.Model):
         return self.name
 
 
+def normalize_order_status(raw: str | None) -> str | None:
+    """
+    Map any case of key or label to the canonical choice key.
+    Keys: pending, dispatched, delivered, cancelled.
+    """
+    text = " ".join(str(raw or "").split())
+    if not text:
+        return None
+    aliases = {
+        key.lower(): key
+        for key, _label in Order.STATUS_CHOICES
+    }
+    aliases.update(
+        {
+            label.lower(): key
+            for key, label in Order.STATUS_CHOICES
+        }
+    )
+    return aliases.get(text.lower())
+
+
 class Order(models.Model):
+    # Stored values are lowercase keys; labels are Title Case for display.
     STATUS_CHOICES = [
         ("pending", "Pending"),
         ("dispatched", "Dispatched"),
@@ -65,6 +87,12 @@ class Order(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        normalized = normalize_order_status(self.status)
+        if normalized is not None:
+            self.status = normalized
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return (
             f"Order {self.order_number} "
@@ -73,9 +101,9 @@ class Order(models.Model):
 
 
 class RefundRequest(models.Model):
+    # Canonical keys only: pending, approved, denied (labels Pending, …).
     STATUS_CHOICES = [
         ("pending", "Pending"),
-        ("under_review", "Under Review"),
         ("approved", "Approved"),
         ("denied", "Denied"),
     ]

@@ -1,0 +1,3 @@
+order_number,username,product_name,amount,status,order_date,tracking_number,carrier,delivered_date
+FP-CSV-2001,customer_co2_1,FrostPeak Mini Split 1 Ton,25999.00,Pending,2026-02-01,,,
+FP-CSV-2002,customer_co2_1,FrostPeak Smart Remote Kit,1999.00,Delivered,2026-02-02 11:00,TRK-FP-1,Trax,2026-02-05

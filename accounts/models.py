@@ -2,9 +2,14 @@ from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 
+DEFAULT_AGENT_NAME = "Support Assistant"
+
 
 class Company(models.Model):
     name = models.CharField(max_length=255)
+    display_name = models.CharField(max_length=255, blank=True)
+    agent_name = models.CharField(max_length=255, blank=True)
+    profile_locked = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -18,6 +23,28 @@ class Company(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def shown_name(self) -> str:
+        """Customer-facing company name (display_name or internal name)."""
+        value = (self.display_name or "").strip()
+        return value or self.name
+
+    @property
+    def shown_agent_name(self) -> str:
+        """Customer-facing support agent name."""
+        value = (self.agent_name or "").strip()
+        return value or DEFAULT_AGENT_NAME
+
+    def needs_display_name(self) -> bool:
+        """True when display_name is empty or still equal to internal name."""
+        display = (self.display_name or "").strip()
+        if not display:
+            return True
+        return display.casefold() == (self.name or "").strip().casefold()
+
+    def needs_agent_name(self) -> bool:
+        return not (self.agent_name or "").strip()
 
 
 class UserProfile(models.Model):

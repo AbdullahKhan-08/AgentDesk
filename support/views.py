@@ -169,14 +169,20 @@ def dashboard_refund_statuses(request):
     company = request.company
     conversations = for_company(Conversation, company).select_related("order")
     items = []
+    from support.tools import refund_status_label
+
     for conv in conversations:
         refund = conv.latest_refund
+        if refund is None:
+            status_key = None
+            status_label = "-"
+        else:
+            status_label = refund_status_label(refund.status)
+            status_key = status_label.lower()
         items.append({
             "conversation_id": conv.pk,
-            "refund_status": refund.status if refund else None,
-            "refund_status_display": (
-                refund.get_status_display() if refund else "-"
-            ),
+            "refund_status": status_key,
+            "refund_status_display": status_label,
             "needs_attention": conv.needs_attention,
         })
     return JsonResponse({"items": items})

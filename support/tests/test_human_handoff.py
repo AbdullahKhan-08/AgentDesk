@@ -187,7 +187,8 @@ class RequestHumanHandoffTests(TestCase):
         self.assertFalse(self.conv2.needs_attention)
 
     def test_reason_is_truncated_to_200_chars(self):
-        long_reason = "x" * 250
+        prefix = "Customer asked for a human agent. "
+        long_reason = prefix + ("x" * 250)
         result = request_human_handoff(
             long_reason,
             conversation=self.conv1,

@@ -1,6 +1,6 @@
-{% extends "support/dashboard_base.html" %}
+﻿{% extends "support/dashboard_base.html" %}
 
-{% block title %}Analytics - {{ company.name }}{% endblock %}
+{% block title %}Analytics - {{ company.shown_name }}{% endblock %}
 
 {% block content %}
   <h5 class="fw-bold mb-4">Analytics</h5>
@@ -22,8 +22,8 @@
             {% if stats.resolution_rate is not None %}{{ stats.resolution_rate }}%{% else %}-{% endif %}
           </p>
           <p class="text-muted small mb-0">
-            Share of conversations finished by Alex without Manager Agent
-            involvement and without a Human Handoff
+            Share of conversations finished by {{ company.shown_agent_name }}
+            without Manager Agent involvement and without a Human Handoff
             ({{ stats.resolved_conversations }} of
             {{ stats.total_conversations }} conversations).
           </p>

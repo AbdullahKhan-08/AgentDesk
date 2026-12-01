@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 import chromadb
+from chromadb.config import Settings
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from django.conf import settings
 from pypdf import PdfReader
@@ -18,6 +19,12 @@ TOP_K_RESULTS = 5
 
 # Lazy PersistentClient so tests can point CHROMA_PERSIST_DIR at a temp dir.
 _client = None
+# Disable posthog and use a no-op telemetry impl so Chroma never sends data
+# and never logs "Failed to send telemetry event ...".
+_CHROMA_SETTINGS = Settings(
+    anonymized_telemetry=False,
+    chroma_telemetry_impl="support.chroma_telemetry.NoOpTelemetry",
+)
 
 
 def chroma_persist_path() -> str:
@@ -29,7 +36,16 @@ def get_chroma_client():
     """Return the cached PersistentClient for the current CHROMA_PERSIST_DIR."""
     global _client
     if _client is None:
-        _client = chromadb.PersistentClient(path=chroma_persist_path())
+        try:
+            import posthog
+
+            posthog.disabled = True
+        except Exception:
+            pass
+        _client = chromadb.PersistentClient(
+            path=chroma_persist_path(),
+            settings=_CHROMA_SETTINGS,
+        )
     return _client
 
 
@@ -310,7 +326,7 @@ def search_knowledge_base(
     Returns 'nothing found' when no chunk passes SIMILARITY_THRESHOLD.
     Raises on underlying search failures.
     """
-    threshold = float(getattr(settings, "SIMILARITY_THRESHOLD", 0.35))
+    threshold = float(getattr(settings, "SIMILARITY_THRESHOLD", 0.37))
     normalized_type = _normalize_doc_type(doc_type)
 
     result = _search_once(

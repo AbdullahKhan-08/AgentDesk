@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Policy Documents - {{ company.name }}</title>
+  <title>Policy Documents - {{ company.shown_name }}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
 </head>
 <body class="bg-light">
@@ -11,7 +11,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
       <div>
         <h4 class="fw-bold mb-0">Policy Documents</h4>
-        <p class="text-muted mb-0 small">{{ company.name }}</p>
+        <p class="text-muted mb-0 small">{{ company.shown_name }}</p>
       </div>
       <a href="{% url 'company_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to dashboard</a>
     </div>
@@ -24,6 +24,49 @@
         </div>
       {% endfor %}
     {% endif %}
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="card-title mb-2">Company profile</h5>
+        <p class="text-muted small mb-3">
+          Shown to customers and used in the support agent prompt.
+          {% if company.profile_locked %}
+            Locked (automatic extraction is off).
+          {% else %}
+            Automatic from documents until you save.
+          {% endif %}
+        </p>
+        <form method="post" action="{% url 'company_profile_save' %}" novalidate>
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="id_display_name">Company display name</label>
+              {{ profile_form.display_name }}
+              {% if profile_form.display_name.errors %}
+                <div class="text-danger small">{{ profile_form.display_name.errors|striptags }}</div>
+              {% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="id_agent_name">Support agent name</label>
+              {{ profile_form.agent_name }}
+              {% if profile_form.agent_name.errors %}
+                <div class="text-danger small">{{ profile_form.agent_name.errors|striptags }}</div>
+              {% endif %}
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+          </div>
+        </form>
+        <form method="post"
+              action="{% url 'company_profile_reset' %}"
+              class="mt-2"
+              onsubmit="return confirm('Clear names and re-read them from your documents?');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Reset to automatic</button>
+        </form>
+      </div>
+    </div>
 
     <div class="card shadow-sm mb-4">
       <div class="card-body">
@@ -105,7 +148,8 @@
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <style>
-    #id_doc_type, #id_title, #id_file {
+    #id_doc_type, #id_title, #id_file,
+    #id_display_name, #id_agent_name {
       display: block;
       width: 100%;
       padding: 0.375rem 0.75rem;

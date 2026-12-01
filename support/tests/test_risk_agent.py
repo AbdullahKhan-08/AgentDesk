@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
-from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Company, UserProfile
@@ -15,9 +14,10 @@ from support.agents import (
     run_risk_agent,
 )
 from support.models import AgentLog, Conversation, PolicyDocument
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
-class RiskAgentBehaviourTests(TestCase):
+class RiskAgentBehaviourTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="Risk Co")
         self.user = User.objects.create_user(

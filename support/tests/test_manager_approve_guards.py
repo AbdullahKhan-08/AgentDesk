@@ -5,13 +5,13 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
-from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product, RefundRequest
 from support.agents import execute_tool
 from support.models import AgentLog, Conversation, PolicyDocument
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
 def _attach_refund_policy(company: Company, suffix: str) -> None:
@@ -30,7 +30,7 @@ def _attach_refund_policy(company: Company, suffix: str) -> None:
     doc.save()
 
 
-class ManagerApproveGuardTests(TestCase):
+class ManagerApproveGuardTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="Mgr Guard Co")
         self.user = User.objects.create_user(
@@ -147,7 +147,7 @@ class ManagerApproveGuardTests(TestCase):
         self.assertIn("delivery date unknown", sent)
 
     @patch("support.agents.run_manager_agent")
-    def test_cancelled_by_company_is_approved(self, mock_manager):
+    def test_cancelled_order_creates_no_refund(self, mock_manager):
         order = self._make_order(
             order_number="MG-CAN",
             status="cancelled",
@@ -156,11 +156,6 @@ class ManagerApproveGuardTests(TestCase):
             tracking_number="",
         )
         conv = self._make_conv(order)
-        mock_manager.return_value = (
-            "Decision: APPROVE\n"
-            "Customer-safe reason: Full refund for cancelled order.\n"
-            "Internal notes: Company cancelled before delivery."
-        )
         result = execute_tool(
             "escalate_to_manager",
             {
@@ -171,10 +166,12 @@ class ManagerApproveGuardTests(TestCase):
             },
             conversation_id=conv.pk,
         )
-        self.assertIn("APPROVE", result)
-        refund = RefundRequest.objects.get(order=order)
-        self.assertEqual(refund.status, "approved")
-        self.assertIsNotNone(refund.decided_at)
+        self.assertIn("Cancelled", result)
+        self.assertEqual(
+            RefundRequest.objects.filter(order=order).count(),
+            0,
+        )
+        mock_manager.assert_not_called()
 
     @patch("support.agents.run_manager_agent")
     def test_final_refund_cannot_be_changed_by_later_message(

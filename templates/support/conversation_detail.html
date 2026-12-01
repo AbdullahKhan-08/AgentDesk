@@ -14,13 +14,11 @@
         <span id="detail-refund-status" style="font-size:13px;">
           {% if conversation.latest_refund %}
             {% if conversation.latest_refund.status == "approved" %}
-              <span class="badge bg-success">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+              <span class="badge bg-success">Refund: Approved</span>
             {% elif conversation.latest_refund.status == "denied" %}
-              <span class="badge bg-danger">Refund: {{ conversation.latest_refund.get_status_display }}</span>
-            {% elif conversation.latest_refund.status == "under_review" %}
-              <span class="badge bg-warning text-dark">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+              <span class="badge bg-danger">Refund: Denied</span>
             {% else %}
-              <span class="badge bg-primary">Refund: {{ conversation.latest_refund.get_status_display }}</span>
+              <span class="badge bg-primary">Refund: Pending</span>
             {% endif %}
           {% else %}
             <span class="text-muted">Refund: -</span>
@@ -51,7 +49,7 @@
               {% else %}
               <!-- Agent message -->
               <div class="text-end">
-                <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">Alex (AI Agent)</div>
+                <div style="font-size:11px;color:#adb5bd;margin-bottom:3px;">{{ conversation.company.shown_agent_name }}</div>
                 <div class="rounded p-2 px-3 d-inline-block text-start agent-message"
                      style="font-size:13px;max-width:85%;background:#ede9fe;color:#3C3489;">
                   {{ msg.content|safe_markdown }}
@@ -243,7 +241,7 @@
         appendMessage("user", event.name, event.message);
       } else if(event.type == "final"){
         appendLog(event.type, event.message);
-        appendMessage("assistant", "Alex", event.message);
+        appendMessage("assistant", "{{ conversation.company.shown_agent_name|escapejs }}", event.message);
         refreshDetailRefundStatus();
       } else {
         appendLog(event.type, event.message);
@@ -265,11 +263,17 @@
       if(!status){
         return '<span class="text-muted">Refund: -</span>';
       }
+      const key = String(status).toLowerCase();
       let cls = "badge bg-primary";
-      if(status === "approved") cls = "badge bg-success";
-      else if(status === "denied") cls = "badge bg-danger";
-      else if(status === "under_review") cls = "badge bg-warning text-dark";
-      return `<span class="${cls}">Refund: ${label}</span>`;
+      let text = "Pending";
+      if(key === "approved"){
+        cls = "badge bg-success";
+        text = "Approved";
+      } else if(key === "denied"){
+        cls = "badge bg-danger";
+        text = "Denied";
+      }
+      return `<span class="${cls}">Refund: ${text}</span>`;
     }
 
     async function refreshDetailRefundStatus(){

@@ -9,13 +9,30 @@ class ProductAdmin(admin.ModelAdmin):
 
 class OrderAdmin(admin.ModelAdmin):
     list_display = [
-        'user',
-        'product_name',
-        'amount',
-        'status',
-        'carrier',
-        'tracking_number',
-        'delivered_date',
+        "order_number",
+        "user",
+        "product_name",
+        "amount",
+        "status",
+        "carrier",
+        "tracking_number",
+        "delivered_date",
+    ]
+    list_filter = ["status"]
+    # Explicit fields so the status dropdown uses STATUS_CHOICES keys.
+    fields = [
+        "company",
+        "user",
+        "order_number",
+        "product",
+        "product_name",
+        "amount",
+        "status",
+        "carrier",
+        "tracking_number",
+        "delivery",
+        "delivered_date",
+        "created_at",
     ]
 
 

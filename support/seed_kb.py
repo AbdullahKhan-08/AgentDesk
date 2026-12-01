@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import NamedTuple
 
 from django.core.files.base import ContentFile
 
@@ -19,6 +20,17 @@ SEED_DOC_TYPES: dict[str, str] = {
     "product_faq.pdf": PolicyDocument.DOC_TYPE_FAQ,
     "shipping_policy.pdf": PolicyDocument.DOC_TYPE_SHIPPING,
 }
+
+
+class SeedDocsResult(NamedTuple):
+    created: int
+    skipped: int
+
+
+class SyncSeedResult(NamedTuple):
+    created: int
+    skipped: int
+    chunks: int
 
 
 def infer_doc_type(filename: str) -> str:
@@ -39,11 +51,13 @@ def title_from_filename(filename: str) -> str:
     return stem.replace("_", " ").replace("-", " ").title()
 
 
-def ensure_policy_documents_from_folder(company, docs_path: str | Path) -> int:
+def ensure_policy_documents_from_folder(
+    company,
+    docs_path: str | Path,
+) -> SeedDocsResult:
     """
-    Create PolicyDocument rows for each PDF in docs_path (skip duplicates
-    by file hash). Does not index; call rebuild afterwards.
-    Returns how many new documents were created.
+    Create PolicyDocument rows for each PDF in docs_path.
+    Skip when company + file_hash already exists. Does not index.
     """
     folder = Path(docs_path)
     if not folder.is_dir():
@@ -52,9 +66,10 @@ def ensure_policy_documents_from_folder(company, docs_path: str | Path) -> int:
             company.pk,
             folder,
         )
-        return 0
+        return SeedDocsResult(created=0, skipped=0)
 
     created = 0
+    skipped = 0
     for pdf_path in sorted(folder.glob("*.pdf")):
         content = pdf_path.read_bytes()
         if not content.startswith(b"%PDF"):
@@ -66,6 +81,7 @@ def ensure_policy_documents_from_folder(company, docs_path: str | Path) -> int:
             company=company,
             file_hash=file_hash,
         ).exists():
+            skipped += 1
             continue
 
         doc = PolicyDocument(
@@ -88,14 +104,21 @@ def ensure_policy_documents_from_folder(company, docs_path: str | Path) -> int:
             company.pk,
             pdf_path.name,
         )
-    return created
+    return SeedDocsResult(created=created, skipped=skipped)
 
 
-def sync_seed_policy_documents(company, docs_path: str | Path) -> int:
+def sync_seed_policy_documents(
+    company,
+    docs_path: str | Path,
+) -> SyncSeedResult:
     """
-    Ensure seed PDFs exist as PolicyDocument rows, then rebuild the
-    company Chroma collection from those records.
-    Returns total chunks after rebuild.
+    Ensure seed PDFs exist as PolicyDocument rows (skip by file hash),
+    then rebuild the company Chroma collection from those records.
     """
-    ensure_policy_documents_from_folder(company, docs_path)
-    return rebuild_company_kb(company.pk)
+    docs_result = ensure_policy_documents_from_folder(company, docs_path)
+    chunks = rebuild_company_kb(company.pk)
+    return SyncSeedResult(
+        created=docs_result.created,
+        skipped=docs_result.skipped,
+        chunks=chunks,
+    )

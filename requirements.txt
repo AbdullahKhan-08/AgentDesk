@@ -1,0 +1,8 @@
+Django==5.2.17
+python-decouple==3.8
+anthropic==2.14.0
+chromadb==0.4.13
+pypdf==7.2.0
+reportlab==5.1.2
+mysqlclient==2.3.0
+numpy<2

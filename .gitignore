@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .Python
+_tmp_*.py
 
 # Virtual environments
 env/
@@ -14,15 +15,18 @@ venv/
 .env.*
 !.env.example
 
-# Django
+# Django / local data
 *.log
-db.sqlite3
+*.sqlite3
 db.sqlite3-journal
-/media/
+db_backup.sql
+media/
 /staticfiles/
+samplepdfs/
 
-# Local vector store (rebuild with: python manage.py rebuild_kb --company <id>)
+# Local vector stores (rebuild with rebuild_kb / seed_demo)
 chroma_db/
+chroma_db_backup/
 
 # Test and coverage output
 .pytest_cache/

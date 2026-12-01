@@ -5,8 +5,15 @@ from .models import Company, UserProfile
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ["name", "created_at"]
-    search_fields = ["name"]
+    list_display = [
+        "name",
+        "display_name",
+        "agent_name",
+        "profile_locked",
+        "created_at",
+    ]
+    search_fields = ["name", "display_name", "agent_name"]
+    list_filter = ["profile_locked"]
 
 
 @admin.register(UserProfile)

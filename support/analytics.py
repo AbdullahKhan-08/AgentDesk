@@ -120,7 +120,10 @@ def compute_company_analytics(company) -> CompanyAnalytics:
         resolved_conversations=resolved,
         resolution_rate=resolution_rate,
         needs_attention_count=needs_attention_count,
-        refund_pending=refund_counts.get("pending", 0),
+        refund_pending=(
+            refund_counts.get("pending", 0)
+            + refund_counts.get("under_review", 0)
+        ),
         refund_approved=refund_counts.get("approved", 0),
         refund_denied=refund_counts.get("denied", 0),
         risk_low=risk_low,

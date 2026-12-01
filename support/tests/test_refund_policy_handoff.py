@@ -4,16 +4,16 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
-from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product, RefundRequest
 from support.agents import execute_tool
 from support.models import AgentLog, Conversation, PolicyDocument
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
-class NoRefundPolicyHandoffTests(TestCase):
+class NoRefundPolicyHandoffTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(name="No Policy Co")
         self.user = User.objects.create_user(

@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from accounts.helpers import for_company
 from accounts.models import Company, UserProfile
-from orders.models import Order, Product, RefundRequest
+from orders.models import Order, Product, RefundRequest, normalize_order_status
 
 MAX_ROWS_PER_FILE = 5000
 MAX_ERRORS = 50
@@ -46,12 +46,6 @@ REFUND_COLUMNS = (
     "decision_reason",
 )
 
-ORDER_STATUS_MAP = {
-    "pending": "pending",
-    "dispatched": "dispatched",
-    "delivered": "delivered",
-    "cancelled": "cancelled",
-}
 REFUND_STATUS_MAP = {
     "pending": "pending",
     "approved": "approved",
@@ -417,7 +411,7 @@ def _parse_orders(
             )
             row_ok = False
 
-        status = ORDER_STATUS_MAP.get(status_raw.lower())
+        status = normalize_order_status(status_raw)
         if status is None:
             _add_error(
                 errors,

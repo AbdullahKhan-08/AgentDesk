@@ -57,13 +57,11 @@
                 <td class="refund-status-cell">
                     {% if conv.latest_refund %}
                       {% if conv.latest_refund.status == "approved" %}
-                        <span class="badge bg-success">{{ conv.latest_refund.get_status_display }}</span>
+                        <span class="badge bg-success">Refund: Approved</span>
                       {% elif conv.latest_refund.status == "denied" %}
-                        <span class="badge bg-danger">{{ conv.latest_refund.get_status_display }}</span>
-                      {% elif conv.latest_refund.status == "under_review" %}
-                        <span class="badge bg-warning text-dark">{{ conv.latest_refund.get_status_display }}</span>
+                        <span class="badge bg-danger">Refund: Denied</span>
                       {% else %}
-                        <span class="badge bg-primary">{{ conv.latest_refund.get_status_display }}</span>
+                        <span class="badge bg-primary">Refund: Pending</span>
                       {% endif %}
                     {% else %}
                       <span class="text-muted">-</span>
@@ -71,13 +69,13 @@
                 </td>
                 <td>
                     {% if conv.order.status == 'pending' %}
-                        <span class="badge bg-primary">Pending</span>
+                        <span class="badge bg-primary">Order: Pending</span>
                     {% elif conv.order.status == 'dispatched' %}
-                        <span class="badge bg-warning text-dark">Dispatched</span>
+                        <span class="badge bg-warning text-dark">Order: Dispatched</span>
                     {% elif conv.order.status == 'delivered' %}
-                        <span class="badge bg-success">Delivered</span>
+                        <span class="badge bg-success">Order: Delivered</span>
                     {% elif conv.order.status == 'cancelled' %}
-                        <span class="badge bg-danger">Cancelled</span>
+                        <span class="badge bg-danger">Order: Cancelled</span>
                     {% endif %}
                 </td>
                 <td class="text-muted">{{ conv.created_at|timezone:"Asia/Karachi"|date:"Y-m-d H:i" }}</td>
@@ -118,11 +116,17 @@
     if(!status){
       return '<span class="text-muted">-</span>';
     }
+    const key = String(status).toLowerCase();
     let cls = "badge bg-primary";
-    if(status === "approved") cls = "badge bg-success";
-    else if(status === "denied") cls = "badge bg-danger";
-    else if(status === "under_review") cls = "badge bg-warning text-dark";
-    return `<span class="${cls}">${label}</span>`;
+    let text = "Refund: Pending";
+    if(key === "approved"){
+      cls = "badge bg-success";
+      text = "Refund: Approved";
+    } else if(key === "denied"){
+      cls = "badge bg-danger";
+      text = "Refund: Denied";
+    }
+    return `<span class="${cls}">${text}</span>`;
   }
 
   async function refreshRefundStatuses(){

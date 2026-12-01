@@ -11,9 +11,10 @@ from django.utils import timezone
 from accounts.models import Company, UserProfile
 from orders.models import Order, Product, RefundRequest
 from support.models import Conversation, PolicyDocument
+from support.tests.chroma_test_case import ChromaIsolatedTestCase
 
 
-class CustomerPagesIsolationTests(TestCase):
+class CustomerPagesIsolationTests(ChromaIsolatedTestCase):
     def setUp(self):
         self.co1 = Company.objects.create(name="Cust Page Co One")
         self.co2 = Company.objects.create(name="Cust Page Co Two")
@@ -152,8 +153,10 @@ class CustomerPagesIsolationTests(TestCase):
         self.assertIn("Dispatched", html)
         self.assertIn("TCS", html)
         self.assertIn("TRK-1", html)
-        self.assertIn("Refund Status", html)
+        self.assertIn("Order status", html)
+        self.assertIn("Refund status", html)
         self.assertIn("Pending", html)
+        self.assertNotIn("Under Review", html)
 
     def test_customer_policies_only_own_company(self):
         self.client.force_login(self.cust1)
@@ -227,7 +230,7 @@ class CustomerChatRulesTests(TestCase):
     def test_conversation_continues_on_reopen(self, _mock_agent):
         first = self.client.post(
             self.chat_url,
-            data='{"message": "Hi Alex"}',
+            data='{"message": "Hi there"}',
             content_type="application/json",
         )
         self.assertEqual(first.status_code, 200)
@@ -253,7 +256,7 @@ class CustomerChatRulesTests(TestCase):
             reverse("order_detail", args=[self.order.pk]),
         )
         html = detail.content.decode("utf-8")
-        self.assertIn("Hi Alex", html)
+        self.assertIn("Hi there", html)
         self.assertIn("Hello back", html)
         self.assertIn("Still here", html)
 

@@ -116,7 +116,16 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(
+    config("MEDIA_ROOT", default=str(BASE_DIR / "media")),
+)
+# On-disk seed policy PDFs (company_1 / company_2, etc.).
+SEED_DOCUMENTS_DIR = Path(
+    config(
+        "SEED_DOCUMENTS_DIR",
+        default=str(BASE_DIR / "support" / "documents"),
+    ),
+)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_REDIRECT_URL = "/orders/"
@@ -142,7 +151,7 @@ CHAT_HISTORY_LIMIT = config("CHAT_HISTORY_LIMIT", default=20, cast=int)
 # Minimum cosine similarity for RAG hits (0 to 1). Below this = nothing found.
 SIMILARITY_THRESHOLD = config(
     "SIMILARITY_THRESHOLD",
-    default=0.35,
+    default=0.37,
     cast=float,
 )
 

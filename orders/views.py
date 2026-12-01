@@ -5,6 +5,8 @@ from accounts.decorators import customer_required
 from accounts.helpers import for_company
 from support.models import Conversation, PolicyDocument
 
+from support.tools import refund_status_label
+
 from .models import Order, RefundRequest
 
 
@@ -14,15 +16,16 @@ def serialize_order_refunds(order):
     refunds = RefundRequest.objects.filter(order=order).order_by("-created_at")
     if company is not None:
         refunds = for_company(refunds, company)
-    return [
-        {
+    rows = []
+    for refund in refunds:
+        label = refund_status_label(refund.status)
+        rows.append({
             "id": refund.pk,
             "reason": refund.reason,
-            "status": refund.status,
-            "status_display": refund.get_status_display(),
-        }
-        for refund in refunds
-    ]
+            "status": label.lower(),
+            "status_display": label,
+        })
+    return rows
 
 
 @customer_required

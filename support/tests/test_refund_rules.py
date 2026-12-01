@@ -52,7 +52,7 @@ class RefundToolRulesTests(TestCase):
             created_at=timezone.now(),
         )
 
-    def test_cancelled_order_can_prepare_pending_refund(self):
+    def test_cancelled_order_cannot_get_refund(self):
         self.order.status = "cancelled"
         self.order.delivered_date = None
         self.order.save(update_fields=["status", "delivered_date"])
@@ -60,9 +60,9 @@ class RefundToolRulesTests(TestCase):
             self.order,
             self.user,
         )
-        self.assertTrue(result["ok"])
-        self.assertEqual(RefundRequest.objects.count(), 1)
-        self.assertEqual(result["refund"].status, "pending")
+        self.assertFalse(result["ok"])
+        self.assertIn("Cancelled", result["error"])
+        self.assertEqual(RefundRequest.objects.count(), 0)
 
     def test_order_must_belong_to_customer(self):
         result = ensure_pending_refund_for_escalation(

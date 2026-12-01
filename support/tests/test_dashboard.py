@@ -208,4 +208,7 @@ class CompanyDashboardIsolationTests(TestCase):
             reverse("order_detail", args=[self.conv1.order_id]),
         )
         html = response.content.decode("utf-8")
-        self.assertIn("Hi dash_cust_1, I'm Alex", html)
+        self.assertIn(
+            "Hi dash_cust_1, I'm Support Assistant from",
+            html,
+        )

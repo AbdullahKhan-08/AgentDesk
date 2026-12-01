@@ -15,6 +15,16 @@ urlpatterns = [
         name="policy_documents",
     ),
     path(
+        "company/policy-documents/profile/",
+        policy_views.company_profile_save,
+        name="company_profile_save",
+    ),
+    path(
+        "company/policy-documents/profile/reset/",
+        policy_views.company_profile_reset,
+        name="company_profile_reset",
+    ),
+    path(
         "company/policy-documents/<int:pk>/delete/",
         policy_views.policy_document_delete,
         name="policy_document_delete",

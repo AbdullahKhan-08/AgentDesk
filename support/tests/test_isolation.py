@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.utils import timezone
 from pypdf import PdfReader
@@ -18,9 +19,6 @@ from support.rag import (
 )
 from support.seed_kb import sync_seed_policy_documents
 from support.tests.chroma_test_case import ChromaIsolatedTestCase
-
-
-DOCS_ROOT = Path("support") / "documents"
 
 
 def _pdf_chunks_from_folder(folder: Path) -> list[str]:
@@ -123,9 +121,10 @@ class KnowledgeBaseIsolationTests(ChromaIsolatedTestCase):
             order=frost_order,
         )
 
-        # Seed PDFs become PolicyDocument rows, then Chroma is rebuilt from them.
-        cool_docs = DOCS_ROOT / "company_1"
-        frost_docs = DOCS_ROOT / "company_2"
+        # Seed PDFs from isolated SEED_DOCUMENTS_DIR (temp in tests).
+        docs_root = Path(settings.SEED_DOCUMENTS_DIR)
+        cool_docs = docs_root / "company_1"
+        frost_docs = docs_root / "company_2"
         assert cool_docs.is_dir(), f"Missing CoolBreeze docs at {cool_docs}"
         assert frost_docs.is_dir(), f"Missing FrostPeak docs at {frost_docs}"
 
