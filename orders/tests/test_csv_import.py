@@ -83,6 +83,75 @@ class CsvImportServiceTests(TestCase):
         self.assertIsNone(order2.product_id)
         self.assertEqual(order2.product_name, "Missing Product")
 
+    def test_orders_optional_delivered_date_column(self):
+        products = _csv(
+            "name,category,price,in_stock,description\n"
+            "Date AC,AC,100.00,true,ok\n"
+        )
+        orders = _csv(
+            "order_number,username,product_name,amount,status,order_date,"
+            "tracking_number,carrier,delivered_date\n"
+            "DD-1,date_user,Date AC,100.00,Delivered,2026-02-01,"
+            "TRK1,FastShip,2026-02-05\n"
+            "DD-2,date_user,Date AC,100.00,Pending,2026-02-02,,,\n"
+        )
+        result = import_company_csvs(
+            company=self.company,
+            products_file=products,
+            orders_file=orders,
+            products_name="products.csv",
+            orders_name="orders.csv",
+        )
+        self.assertTrue(result.success, result.errors)
+        order1 = Order.objects.get(company=self.company, order_number="DD-1")
+        self.assertEqual(str(order1.delivered_date), "2026-02-05")
+        order2 = Order.objects.get(company=self.company, order_number="DD-2")
+        self.assertIsNone(order2.delivered_date)
+
+    def test_orders_invalid_delivered_date_is_row_error(self):
+        products = _csv(
+            "name,category,price,in_stock,description\n"
+            "Bad Date AC,AC,100.00,true,ok\n"
+        )
+        orders = _csv(
+            "order_number,username,product_name,amount,status,order_date,"
+            "tracking_number,carrier,delivered_date\n"
+            "BD-1,bad_date_user,Bad Date AC,100.00,Delivered,2026-02-01,"
+            "TRK1,FastShip,02-05-2026\n"
+        )
+        result = import_company_csvs(
+            company=self.company,
+            products_file=products,
+            orders_file=orders,
+            products_name="products.csv",
+            orders_name="orders.csv",
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(Order.objects.filter(company=self.company).count(), 0)
+        self.assertIn("delivered_date", result.errors[0].problem.lower())
+
+    def test_orders_missing_delivered_date_column_is_fine(self):
+        products = _csv(
+            "name,category,price,in_stock,description\n"
+            "No Col AC,AC,100.00,true,ok\n"
+        )
+        orders = _csv(
+            "order_number,username,product_name,amount,status,order_date,"
+            "tracking_number,carrier\n"
+            "NC-1,no_col_user,No Col AC,100.00,Delivered,2026-02-01,"
+            "TRK1,FastShip\n"
+        )
+        result = import_company_csvs(
+            company=self.company,
+            products_file=products,
+            orders_file=orders,
+            products_name="products.csv",
+            orders_name="orders.csv",
+        )
+        self.assertTrue(result.success, result.errors)
+        order = Order.objects.get(company=self.company, order_number="NC-1")
+        self.assertIsNone(order.delivered_date)
+
     def test_username_from_other_company_is_row_error(self):
         orders = _csv(
             "order_number,username,product_name,amount,status,order_date,"

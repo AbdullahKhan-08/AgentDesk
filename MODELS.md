@@ -19,6 +19,7 @@ All company data tables have a `company` foreign key. Times are stored in UTC.
 - company, customer (FK User), order_number, product (FK Product, null), product_name (kept as text)
 - amount (>= 0), status (Pending, Dispatched, Delivered, Cancelled), order_date
 - tracking_number (blank ok), carrier (blank ok)
+- delivered_date (date, null ok; never invent from order_date)
 - unique together: company + order_number
 
 ## RefundRequest

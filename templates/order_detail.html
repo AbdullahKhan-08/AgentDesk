@@ -292,6 +292,13 @@
           <span class="detail-value">{% if order.tracking_number %}{{ order.tracking_number }}{% else %}-{% endif %}</span>
         </div>
 
+        {% if order.delivered_date %}
+        <div class="detail-row">
+          <span class="detail-label">Delivered date</span>
+          <span class="detail-value">{{ order.delivered_date|date:"Y-m-d" }}</span>
+        </div>
+        {% endif %}
+
         {% if latest_refund %}
         <div class="detail-row">
           <span class="detail-label">Refund Status</span>

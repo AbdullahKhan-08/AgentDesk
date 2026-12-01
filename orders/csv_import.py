@@ -11,7 +11,7 @@ import csv
 import io
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import BinaryIO
 
@@ -97,6 +97,7 @@ class _OrderRow:
     order_date: datetime
     tracking_number: str
     carrier: str
+    delivered_date: date | None
 
 
 @dataclass
@@ -224,6 +225,14 @@ def _parse_order_date(value: str) -> datetime | None:
     return None
 
 
+def _parse_delivered_date(value: str) -> date | None:
+    """Parse YYYY-MM-DD only. Empty string means unset (caller skips)."""
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
 def _validate_username_format(username: str) -> str | None:
     if not USERNAME_RE.fullmatch(username):
         return (
@@ -325,6 +334,9 @@ def _parse_orders(
         order_date_raw = row.get("order_date", "")
         tracking_number = row.get("tracking_number", "")
         carrier = row.get("carrier", "")
+        # Optional column: missing key is fine; blank value means unset.
+        delivered_date_raw = row.get("delivered_date")
+        has_delivered_date_col = "delivered_date" in row
 
         row_ok = True
         if not order_number:
@@ -425,6 +437,20 @@ def _parse_orders(
             )
             row_ok = False
 
+        delivered_date: date | None = None
+        if has_delivered_date_col and (delivered_date_raw or "").strip():
+            delivered_date = _parse_delivered_date(
+                (delivered_date_raw or "").strip(),
+            )
+            if delivered_date is None:
+                _add_error(
+                    errors,
+                    file_name,
+                    row_number,
+                    "delivered_date must be YYYY-MM-DD.",
+                )
+                row_ok = False
+
         if not row_ok:
             continue
 
@@ -439,6 +465,7 @@ def _parse_orders(
                 order_date=order_date,
                 tracking_number=tracking_number,
                 carrier=carrier,
+                delivered_date=delivered_date,
             )
         )
     return parsed
@@ -793,6 +820,7 @@ def import_company_csvs(
                 status=row.status,
                 tracking_number=row.tracking_number,
                 carrier=row.carrier,
+                delivered_date=row.delivered_date,
                 created_at=row.order_date,
             )
             created_orders[row.order_number] = order
@@ -847,11 +875,11 @@ def sample_products_csv() -> str:
 def sample_orders_csv() -> str:
     return (
         "order_number,username,product_name,amount,status,order_date,"
-        "tracking_number,carrier\n"
+        "tracking_number,carrier,delivered_date\n"
         "ORD-1001,customer_demo_1,Demo Split AC,42999.00,Pending,"
-        "2026-01-15,,\n"
-        "ORD-1002,customer_demo_1,Demo Stabilizer,4999.00,Dispatched,"
-        "2026-01-16 14:30,TRK123,BlueDart\n"
+        "2026-01-15,,,\n"
+        "ORD-1002,customer_demo_1,Demo Stabilizer,4999.00,Delivered,"
+        "2026-01-16 14:30,TRK123,BlueDart,2026-01-20\n"
     )
 
 

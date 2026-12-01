@@ -37,6 +37,11 @@
           <a href="{% url 'download_sample_csv' 'orders' %}">orders.csv</a> |
           <a href="{% url 'download_sample_csv' 'refunds' %}">refunds.csv</a>
         </p>
+        <p class="small text-muted mb-3">
+          orders.csv columns: order_number, username, product_name, amount,
+          status, order_date, tracking_number, carrier, and optional
+          delivered_date (YYYY-MM-DD). A missing delivered_date column is fine.
+        </p>
         <form method="post" enctype="multipart/form-data" novalidate>
           {% csrf_token %}
           {% if form.non_field_errors %}

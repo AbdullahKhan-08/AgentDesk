@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -115,6 +116,13 @@ class Command(BaseCommand):
             for customer in customers:
                 self._ensure_customer_orders(company, customer, products)
 
+        # Delivered orders must have a delivered_date (never use order date).
+        today = timezone.localdate()
+        Order.objects.filter(
+            status="delivered",
+            delivered_date__isnull=True,
+        ).update(delivered_date=today - timedelta(days=5))
+
         self._prepare_document_folders(coolbreeze, frostpeak)
         cool_dir = Path("support") / "documents" / f"company_{coolbreeze.pk}"
         frost_dir = Path("support") / "documents" / f"company_{frostpeak.pk}"
@@ -199,16 +207,19 @@ class Command(BaseCommand):
         if needed == 0:
             return
 
-        statuses = ("pending", "dispatched")
+        statuses = ("pending", "delivered")
         for index in range(needed):
             product = products[index % len(products)]
             status = statuses[index % len(statuses)]
-            carrier = "BlueDart" if status == "dispatched" else ""
+            carrier = "BlueDart" if status == "delivered" else ""
             tracking = (
                 f"TRK-{company.pk}-{customer.pk}-{index + 1}"
-                if status == "dispatched"
+                if status == "delivered"
                 else ""
             )
+            delivered_date = None
+            if status == "delivered":
+                delivered_date = timezone.localdate() - timedelta(days=5)
             Order.objects.create(
                 company=company,
                 user=customer,
@@ -221,6 +232,7 @@ class Command(BaseCommand):
                 status=status,
                 carrier=carrier,
                 tracking_number=tracking,
+                delivered_date=delivered_date,
                 delivery=getattr(
                     product,
                     "_seed_address",

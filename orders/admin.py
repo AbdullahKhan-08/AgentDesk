@@ -9,7 +9,13 @@ class ProductAdmin(admin.ModelAdmin):
 
 class OrderAdmin(admin.ModelAdmin):
     list_display = [
-        'user', 'product_name', 'amount', 'status', 'carrier', 'tracking_number'
+        'user',
+        'product_name',
+        'amount',
+        'status',
+        'carrier',
+        'tracking_number',
+        'delivered_date',
     ]
 
 

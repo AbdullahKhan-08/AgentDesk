@@ -129,6 +129,15 @@ SESSION_SAVE_EVERY_REQUEST = True
 
 ANTHROPIC_API_KEY = config("ANTHROPIC_API_KEY", default="")
 ANTHROPIC_MODEL = config("ANTHROPIC_MODEL", default="")
+# Agent loop limits (support / manager / risk).
+LLM_TIMEOUT_SECONDS = config("LLM_TIMEOUT_SECONDS", default=60, cast=int)
+LLM_MAX_RETRIES = config("LLM_MAX_RETRIES", default=1, cast=int)
+MAX_TOOL_STEPS_PER_MESSAGE = config(
+    "MAX_TOOL_STEPS_PER_MESSAGE",
+    default=6,
+    cast=int,
+)
+CHAT_HISTORY_LIMIT = config("CHAT_HISTORY_LIMIT", default=20, cast=int)
 
 # Minimum cosine similarity for RAG hits (0 to 1). Below this = nothing found.
 SIMILARITY_THRESHOLD = config(

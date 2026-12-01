@@ -53,6 +53,7 @@ class Order(models.Model):
     carrier = models.CharField(max_length=100, blank=True)
     tracking_number = models.CharField(max_length=100, blank=True)
     delivery = models.TextField(blank=True)
+    delivered_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField(auto_now=True, null=True)
 
